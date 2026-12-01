@@ -2003,3 +2003,20 @@ button {
     font-size: 1.32rem;
   }
 }
+
+/* ─── مصحف القيام: العرض المدمج (صفحة واحدة) ─── */
+.mushaf-flow-part {
+  display: contents;
+}
+.page-anchor {
+  scroll-margin-top: 96px;
+}
+.page-inline-status {
+  display: block;
+  text-align: center;
+  padding: 10px 8px;
+  opacity: 0.75;
+}
+.page-inline-status.error {
+  opacity: 1;
+}
