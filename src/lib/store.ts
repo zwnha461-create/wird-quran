@@ -1,11 +1,14 @@
-// ─── ورد القرآن — إدارة الحالة والتخزين المحلي ────────────────────────────────
-// كل البيانات تُحفظ في localStorage فقط (بدون خادم وبدون حسابات).
+// ─── ورد القرآن — إدارة الحالة والتخزين المحلي والنسخ الاحتياطي ─────────────────
+// متوافق بالكامل مع بيانات الإصدار السابق (wird-quran-v1) بدون فقدان أي سجل.
+
+import { DEFAULT_RECITER_ID } from './quranMeta';
 
 export const TOTAL_PAGES = 604;
 export const STORAGE_KEY = 'wird-quran-v1';
 
-export type ThemeName = 'light' | 'dark' | 'sepia';
+export type ThemeName = 'light' | 'sepia' | 'dark' | 'oled';
 export type ReadingMode = 'phone' | 'ipad';
+export type WirdMode = 'random' | 'sequential';
 
 export interface Wird {
   id: string;
@@ -27,9 +30,11 @@ export interface Favorite {
 
 export interface Settings {
   pagesPerWird: number; // عدد صفحات الورد (افتراضي 4)
+  wirdMode: WirdMode; // عشوائي غير مكرر أو متسلسل
   theme: ThemeName;
   readingMode: ReadingMode | null; // null = تلقائي حسب عرض الشاشة
   fontScale: number; // 0.8 – 1.6
+  reciterId: string;
 }
 
 export interface AppState {
@@ -37,15 +42,32 @@ export interface AppState {
   wirds: Wird[]; // كل الأوراد (المعلّق منها completedAt=null)
   favorites: Favorite[];
   khatmaCount: number; // عدد الختمات المكتملة
+  bestStreak: number; // أطول سلسلة أيام متتالية
+  dailyMinutes: Record<string, number>; // دقائق القراءة حسب YYYY-MM-DD
   settings: Settings;
 }
 
 export function defaultSettings(): Settings {
-  return { pagesPerWird: 4, theme: 'light', readingMode: null, fontScale: 1 };
+  return {
+    pagesPerWird: 4,
+    wirdMode: 'random',
+    theme: 'light',
+    readingMode: null,
+    fontScale: 1,
+    reciterId: DEFAULT_RECITER_ID,
+  };
 }
 
 export function defaultState(): AppState {
-  return { readPages: [], wirds: [], favorites: [], khatmaCount: 0, settings: defaultSettings() };
+  return {
+    readPages: [],
+    wirds: [],
+    favorites: [],
+    khatmaCount: 0,
+    bestStreak: 0,
+    dailyMinutes: {},
+    settings: defaultSettings(),
+  };
 }
 
 export function loadState(): AppState {
@@ -53,17 +75,54 @@ export function loadState(): AppState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw) as Partial<AppState>;
-    const base = defaultState();
-    return {
-      readPages: Array.isArray(parsed.readPages) ? parsed.readPages : [],
-      wirds: Array.isArray(parsed.wirds) ? parsed.wirds : [],
-      favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
-      khatmaCount: typeof parsed.khatmaCount === 'number' ? parsed.khatmaCount : 0,
-      settings: { ...base.settings, ...(parsed.settings || {}) },
-    };
+    return normalizeState(parsed);
   } catch {
     return defaultState();
   }
+}
+
+export function normalizeState(parsed: Partial<AppState>): AppState {
+  const base = defaultState();
+  const rawSettings: Partial<Settings> = parsed.settings ?? {};
+  const validThemes: ThemeName[] = ['light', 'sepia', 'dark', 'oled'];
+  const theme: ThemeName = validThemes.includes(rawSettings.theme as ThemeName)
+    ? (rawSettings.theme as ThemeName)
+    : base.settings.theme;
+  const wirdMode: WirdMode = rawSettings.wirdMode === 'sequential' ? 'sequential' : 'random';
+  const pagesPerWird =
+    typeof rawSettings.pagesPerWird === 'number' && rawSettings.pagesPerWird >= 1 && rawSettings.pagesPerWird <= 20
+      ? Math.round(rawSettings.pagesPerWird)
+      : base.settings.pagesPerWird;
+  const fontScale =
+    typeof rawSettings.fontScale === 'number' && rawSettings.fontScale >= 0.8 && rawSettings.fontScale <= 1.6
+      ? +rawSettings.fontScale.toFixed(2)
+      : base.settings.fontScale;
+
+  const state: AppState = {
+    readPages: Array.isArray(parsed.readPages)
+      ? [...new Set(parsed.readPages.filter((n) => typeof n === 'number' && n >= 1 && n <= TOTAL_PAGES))].sort(
+          (a, b) => a - b
+        )
+      : [],
+    wirds: Array.isArray(parsed.wirds) ? parsed.wirds : [],
+    favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
+    khatmaCount: typeof parsed.khatmaCount === 'number' && parsed.khatmaCount >= 0 ? parsed.khatmaCount : 0,
+    bestStreak: typeof parsed.bestStreak === 'number' && parsed.bestStreak >= 0 ? parsed.bestStreak : 0,
+    dailyMinutes:
+      parsed.dailyMinutes && typeof parsed.dailyMinutes === 'object' ? { ...parsed.dailyMinutes } : {},
+    settings: {
+      pagesPerWird,
+      wirdMode,
+      theme,
+      readingMode:
+        rawSettings.readingMode === 'phone' || rawSettings.readingMode === 'ipad' ? rawSettings.readingMode : null,
+      fontScale,
+      reciterId: typeof rawSettings.reciterId === 'string' ? rawSettings.reciterId : DEFAULT_RECITER_ID,
+    },
+  };
+  const currentStreak = computeStreak(state);
+  if (currentStreak > state.bestStreak) state.bestStreak = currentStreak;
+  return state;
 }
 
 export function saveState(state: AppState): void {
@@ -72,6 +131,39 @@ export function saveState(state: AppState): void {
   } catch {
     // مساحة التخزين ممتلئة أو محظورة — نتجاهل بهدوء
   }
+}
+
+export function exportBackupJson(state: AppState): string {
+  return JSON.stringify(
+    {
+      app: 'wird-quran',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      data: state,
+      qiyam: loadQiyamPosition(),
+    },
+    null,
+    2
+  );
+}
+
+export function importBackupJson(raw: string): { state: AppState; qiyam: QiyamPosition | null } {
+  const parsed = JSON.parse(raw) as {
+    app?: string;
+    data?: Partial<AppState>;
+    qiyam?: QiyamPosition | null;
+  } & Partial<AppState>;
+
+  const candidate = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+  if (!Array.isArray(candidate.readPages) && !Array.isArray(candidate.wirds) && !Array.isArray(candidate.favorites)) {
+    throw new Error('ملف النسخة الاحتياطية غير صالح.');
+  }
+  const state = normalizeState(candidate);
+  const qiyam =
+    parsed.qiyam && typeof parsed.qiyam.sheet === 'number'
+      ? { sheet: parsed.qiyam.sheet, verseKey: parsed.qiyam.verseKey ?? null }
+      : null;
+  return { state, qiyam };
 }
 
 export function uid(): string {
@@ -100,6 +192,19 @@ export function completedDaySet(state: AppState): Set<string> {
   return set;
 }
 
+/** خريطة الأوراد المكتملة حسب اليوم YYYY-MM-DD */
+export function wirdsByDay(state: AppState): Map<string, Wird[]> {
+  const map = new Map<string, Wird[]>();
+  for (const w of state.wirds) {
+    if (!w.completedAt) continue;
+    const k = dayKey(new Date(w.completedAt));
+    const arr = map.get(k) ?? [];
+    arr.push(w);
+    map.set(k, arr);
+  }
+  return map;
+}
+
 /** سلسلة الأيام المتتالية المنتهية اليوم أو أمس */
 export function computeStreak(state: AppState): number {
   const days = completedDaySet(state);
@@ -107,7 +212,7 @@ export function computeStreak(state: AppState): number {
   const cursor = new Date();
   cursor.setHours(0, 0, 0, 0);
   if (!days.has(dayKey(cursor))) {
-    cursor.setDate(cursor.getDate() - 1); // لم يُتمّ ورد اليوم بعد — السلسلة تُحسب حتى أمس
+    cursor.setDate(cursor.getDate() - 1);
     if (!days.has(dayKey(cursor))) return 0;
   }
   let streak = 0;
@@ -118,12 +223,17 @@ export function computeStreak(state: AppState): number {
   return streak;
 }
 
+/** إجمالي دقائق القراءة المسجّلة */
+export function totalReadingMinutes(state: AppState): number {
+  return Object.values(state.dailyMinutes).reduce((sum, m) => sum + (Number.isFinite(m) ? m : 0), 0);
+}
+
 /**
- * سحب صفحات متتالية عشوائية من الصفحات غير المقروءة فقط.
- * تُستبعد صفحات الورد المعلّق الحالي (محجوزة، ليست مقروءة بعد لكنها ليست متاحة).
- * إذا تبقّى أقل من العدد المطلوب تُسحب البقية كلها.
+ * سحب صفحات متتالية من الصفحات غير المقروءة فقط.
+ * يدعم الوضع العشوائي (الافتراضي) والوضع المتسلسل من أول صفحة غير مقروءة.
  */
-export function drawPages(state: AppState, count: number): number[] {
+export function drawPages(state: AppState, count: number, modeOverride?: WirdMode): number[] {
+  const mode = modeOverride ?? state.settings.wirdMode;
   const reserved = new Set<number>();
   const pending = pendingWird(state);
   if (pending) for (const p of pending.pages) reserved.add(p);
@@ -138,7 +248,6 @@ export function drawPages(state: AppState, count: number): number[] {
   const n = Math.min(count, unread.length);
   const unreadSet = new Set(unread);
 
-  // كل بدايات الشرائح المتتالية الممكنة بطول n داخل الصفحات غير المقروءة
   const starts: number[] = [];
   for (const p of unread) {
     let ok = true;
@@ -152,14 +261,57 @@ export function drawPages(state: AppState, count: number): number[] {
   }
 
   if (starts.length > 0) {
-    const start = starts[Math.floor(Math.random() * starts.length)];
+    const start =
+      mode === 'sequential' ? starts[0] : starts[Math.floor(Math.random() * starts.length)];
     return Array.from({ length: n }, (_, i) => start + i);
   }
-  // لا توجد شريحة متتالية بطول n (الصفحات المتبقية متفرقة) — نسحب أول n متاحات
   return unread.slice(0, n);
 }
 
-/** نطاق صفحات الورد كنص: «٤٣٤ – ٤٣٧» */
+/** ─── مصحف القيام: ١٢١ ورقة، كل ورقة ٥ صفحات مدينة متتالية (الأخيرة ٤) ─── */
+export const QIYAM_TOTAL_SHEETS = 121;
+export const QIYAM_PAGES_PER_SHEET = 5;
+export const QIYAM_STORAGE_KEY = 'wird-quran-qiyam-v1';
+
+export function qiyamSheetPages(sheet: number): number[] {
+  const s = Math.min(QIYAM_TOTAL_SHEETS, Math.max(1, sheet));
+  const start = (s - 1) * QIYAM_PAGES_PER_SHEET + 1;
+  const end = Math.min(TOTAL_PAGES, start + QIYAM_PAGES_PER_SHEET - 1);
+  const pages: number[] = [];
+  for (let p = start; p <= end; p++) pages.push(p);
+  return pages;
+}
+
+export function qiyamSheetForPage(page: number): number {
+  return Math.floor((Math.min(TOTAL_PAGES, Math.max(1, page)) - 1) / QIYAM_PAGES_PER_SHEET) + 1;
+}
+
+export interface QiyamPosition {
+  sheet: number;
+  verseKey: string | null;
+}
+
+export function loadQiyamPosition(): QiyamPosition | null {
+  try {
+    const raw = localStorage.getItem(QIYAM_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<QiyamPosition>;
+    if (typeof parsed.sheet !== 'number') return null;
+    return { sheet: parsed.sheet, verseKey: parsed.verseKey ?? null };
+  } catch {
+    return null;
+  }
+}
+
+export function saveQiyamPosition(pos: QiyamPosition): void {
+  try {
+    localStorage.setItem(QIYAM_STORAGE_KEY, JSON.stringify(pos));
+  } catch {
+    // نتجاهل بهدوء
+  }
+}
+
+/** نطاق صفحات الورد كنص: «الصفحات ٤٣٤ – ٤٣٧» */
 export function pageRangeLabel(pages: number[]): string {
   if (pages.length === 0) return '';
   const sorted = [...pages].sort((a, b) => a - b);
@@ -174,4 +326,9 @@ export function toArabicDigits(n: number | string): string {
 export function formatDateAr(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+export function formatShortDateAr(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleDateString('ar', { day: 'numeric', month: 'short', year: 'numeric' });
 }
