@@ -15,7 +15,7 @@ import {
   type SearchHit,
 } from '../lib/api';
 import { player, ayahAudioUrl } from '../lib/audio';
-import { JUZ_RANGES, RECITERS } from '../lib/quranMeta';
+import { JUZ_RANGES, RECITERS, juzForPage } from '../lib/quranMeta';
 import {
   TOTAL_PAGES,
   QIYAM_TOTAL_SHEETS,
@@ -78,6 +78,22 @@ export default function QiyamView({
   const [repeat, setRepeat] = useState(1);
   const [speed, setSpeed] = useState(1);
   const [hifz, setHifz] = useState(false);
+  // شكل العرض: «qiyam» صفحة واحدة مدموجة كالمصحف المطبوع، «normal» خمس صفحات منفصلة
+  const [displayMode, setDisplayMode] = useState<'qiyam' | 'normal'>(() => {
+    try {
+      return localStorage.getItem('wird-quran-qiyam-display') === 'normal' ? 'normal' : 'qiyam';
+    } catch {
+      return 'qiyam';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('wird-quran-qiyam-display', displayMode);
+    } catch {
+      // تجاهل
+    }
+  }, [displayMode]);
   const [highlightKey, setHighlightKey] = useState<string | null>(savedPos?.verseKey ?? null);
   const [tafsirTarget, setTafsirTarget] = useState<{ verse: ApiVerse; surahName: string } | null>(null);
   const [shareTarget, setShareTarget] = useState<ShareableAyah | null>(null);
@@ -327,8 +343,9 @@ export default function QiyamView({
             <div>
               <h3>مصحف القيام — تصفّح حر وحفظ</h3>
               <p className="hint small">
-                {toArabicDigits(QIYAM_TOTAL_SHEETS)} ورقة، كل ورقة {toArabicDigits(5)} صفحات متتالية من مصحف المدينة —
-                بلا تأثير على وردك اليومي.
+                {toArabicDigits(QIYAM_TOTAL_SHEETS)} ورقة، كل ورقة {toArabicDigits(5)} صفحات متتالية من مصحف المدينة
+                مدموجة في صفحة واحدة كالمصحف المطبوع — أو بدّل لعرض الصفحات العادية من شريط الأدوات. بلا تأثير على
+                وردك اليومي.
               </p>
             </div>
           </div>
@@ -482,6 +499,22 @@ export default function QiyamView({
         </div>
 
         <div className="tool-group">
+          <div className="segmented" role="group" aria-label="شكل عرض الورقة">
+            <button
+              type="button"
+              className={displayMode === 'qiyam' ? 'seg-btn active' : 'seg-btn'}
+              onClick={() => setDisplayMode('qiyam')}
+            >
+              مدمج — مصحف القيام
+            </button>
+            <button
+              type="button"
+              className={displayMode === 'normal' ? 'seg-btn active' : 'seg-btn'}
+              onClick={() => setDisplayMode('normal')}
+            >
+              صفحات عادية
+            </button>
+          </div>
           <select
             className="tool-select"
             value={reciterId}
@@ -544,8 +577,9 @@ export default function QiyamView({
         </div>
       )}
 
-      {pages.map((p, i) => (
-        <div key={p}>
+      {displayMode === 'normal' ? (
+        pages.map((p, i) => (
+          <div key={p}>
           {i > 0 && (
             <div className="page-divider" id={`qiyam-page-${p}`}>
               <span className="divider-line" />
@@ -578,8 +612,60 @@ export default function QiyamView({
             highlightKey={highlightKey}
             hifzMode={hifz}
           />
-        </div>
-      ))}
+          </div>
+        ))
+      ) : (
+        <article className="page-card mushaf-frame qiyam-merged">
+          <div className="page-head">
+            <span className="page-meta-pill">ورقة القيام {toArabicDigits(sheet)}</span>
+            <span className="page-meta-center">
+              الصفحات {toArabicDigits(firstPage)} – {toArabicDigits(lastPage)}
+            </span>
+            <span className="page-meta-pill">
+              {juzForPage(lastPage).juz !== juzForPage(firstPage).juz
+                ? `الجزء ${toArabicDigits(juzForPage(firstPage).juz)} – ${toArabicDigits(juzForPage(lastPage).juz)}`
+                : `الجزء ${toArabicDigits(juzForPage(firstPage).juz)}`}
+            </span>
+          </div>
+          <div className="mushaf-text" dir="rtl">
+            {pages.map((p) => (
+              <span key={p}>
+                <span id={`qiyam-page-${p}`} className="page-anchor" />
+                <MushafPage
+                  page={p}
+                  data={pageData[p] ?? null}
+                  error={!!errors[p]}
+                  onRetry={(pp) => void load(pp)}
+                  chapters={chapters}
+                  playingKey={playingKey}
+                  setPlayingKey={setPlayingKey}
+                  playAyahSequence={playAyahFromPage}
+                  onFavorite={onFavorite}
+                  isFavorite={isFavorite}
+                  onTafsir={(verse, sName) => setTafsirTarget({ verse, surahName: sName })}
+                  onShareAyah={(verse, sName) =>
+                    setShareTarget({
+                      verseKey: verse.verse_key,
+                      surahName: sName,
+                      ayahNumber: verse.verse_number,
+                      text: verse.text_uthmani,
+                    })
+                  }
+                  onCopyAyah={copyAyah}
+                  highlightKey={highlightKey}
+                  hifzMode={hifz}
+                  bare
+                />
+              </span>
+            ))}
+          </div>
+          <div className="page-foot">
+            <span className="page-foot-num">
+              {toArabicDigits(sheet)} / {toArabicDigits(QIYAM_TOTAL_SHEETS)}
+            </span>
+          </div>
+        </article>
+      )}
 
       <div className="reader-nav">
         <button type="button" className="btn btn-ghost" disabled={sheet <= 1} onClick={() => setSheet(sheet - 1)}>

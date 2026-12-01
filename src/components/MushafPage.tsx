@@ -21,6 +21,8 @@ interface Props {
   onCopyAyah?: (verse: ApiVerse) => void;
   highlightKey?: string | null;
   hifzMode?: boolean;
+  /** عرض مدمج بلا بطاقة/ترويسة/تذييل — لدمج عدة صفحات في صفحة واحدة (مصحف القيام) */
+  bare?: boolean;
 }
 
 const BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ';
@@ -41,6 +43,7 @@ export default function MushafPage({
   onCopyAyah,
   highlightKey,
   hifzMode,
+  bare,
 }: Props) {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const toggleReveal = (key: string) =>
@@ -68,6 +71,16 @@ export default function MushafPage({
   }, [page, data]);
 
   if (error && !data) {
+    if (bare) {
+      return (
+        <span className="page-inline-status error">
+          تعذّر تحميل الصفحة {toArabicDigits(page)}{' '}
+          <button type="button" className="btn btn-ghost sm" onClick={() => onRetry(page)}>
+            إعادة المحاولة
+          </button>
+        </span>
+      );
+    }
     return (
       <div className="page-card">
         <div className="page-status error">
@@ -81,6 +94,9 @@ export default function MushafPage({
   }
 
   if (!data) {
+    if (bare) {
+      return <span className="page-inline-status">جارٍ تحميل الصفحة {toArabicDigits(page)}…</span>;
+    }
     return (
       <div className="page-card">
         <div className="page-status">
@@ -123,21 +139,12 @@ export default function MushafPage({
     blocks.push({ type: 'verse', verse });
   }
 
-  return (
-    <article className="page-card mushaf-frame">
-      <div className="page-head">
-        <span className="page-meta-pill">
-          {pageSurahNames.length > 0 ? `سورة ${pageSurahNames.join(' • ')}` : `صفحة ${toArabicDigits(page)}`}
-        </span>
-        <span className="page-meta-center">صفحة {toArabicDigits(page)}</span>
-        <span className="page-meta-pill">الجزء {toArabicDigits(juz.juz)}</span>
-      </div>
+  const noteBar = !data.wordsVerified ? (
+    <div className="page-note-bar">النقر على الكلمات المفردة غير متاح في هذه الصفحة — تلاوة الآيات متاحة.</div>
+  ) : null;
 
-      {!data.wordsVerified && (
-        <div className="page-note-bar">النقر على الكلمات المفردة غير متاح في هذه الصفحة — تلاوة الآيات متاحة.</div>
-      )}
-
-      <div className="mushaf-text" dir="rtl">
+  const textBlocks = (
+    <>
         {blocks.map((b, i) => {
           if (b.type === 'surah') {
             return (
@@ -279,6 +286,32 @@ export default function MushafPage({
             </span>
           );
         })}
+    </>
+  );
+
+  if (bare) {
+    return (
+      <span className="mushaf-flow-part">
+        {noteBar}
+        {textBlocks}
+      </span>
+    );
+  }
+
+  return (
+    <article className="page-card mushaf-frame">
+      <div className="page-head">
+        <span className="page-meta-pill">
+          {pageSurahNames.length > 0 ? `سورة ${pageSurahNames.join(' • ')}` : `صفحة ${toArabicDigits(page)}`}
+        </span>
+        <span className="page-meta-center">صفحة {toArabicDigits(page)}</span>
+        <span className="page-meta-pill">الجزء {toArabicDigits(juz.juz)}</span>
+      </div>
+
+      {noteBar}
+
+      <div className="mushaf-text" dir="rtl">
+        {textBlocks}
       </div>
 
       <div className="page-foot">
