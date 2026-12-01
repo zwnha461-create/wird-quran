@@ -1,0 +1,19 @@
+{
+  "name": "ورد القرآن — رفيقك اليومي لختم المصحف",
+  "short_name": "ورد القرآن",
+  "description": "ورد يومي ذكي من مصحف المدينة (٦٠٤ صفحات) مع مصحف القيام، التفسير الميسّر، والتلاوة الصوتية.",
+  "start_url": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#f6f2e8",
+  "theme_color": "#0f5132",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
