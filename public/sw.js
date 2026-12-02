@@ -1,10 +1,16 @@
-const CACHE_NAME = 'wird-quran-v4';
+// Service Worker — ورد القرآن
+// الصدفة (App Shell): network-first مع رجوع للكاش. الكاش الديناميكي محدود الحجم.
+const VERSION = 'v5';
+const SHELL_CACHE = `wird-quran-${VERSION}`;
+const RUNTIME_CACHE = `wird-quran-runtime-${VERSION}`;
+const MAX_RUNTIME_ENTRIES = 80;
+const KEEP = [SHELL_CACHE, RUNTIME_CACHE];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches
-      .open(CACHE_NAME)
+      .open(SHELL_CACHE)
       .then((cache) =>
         cache.addAll(['./', './index.html', './icon.svg', './manifest.webmanifest']).catch(() => undefined)
       )
@@ -13,30 +19,49 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME && !k.includes('tilawa')).map((k) => caches.delete(k)))
-    )
+    caches
+      .keys()
+      // نحافظ على كاش محرك التسميع (يحمل كلمة tilawa) ونحذف كاشات الإصدارات القديمة
+      .then((keys) => Promise.all(keys.filter((k) => !KEEP.includes(k) && !k.includes('tilawa')).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
+
+async function trim(cacheName, max) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length > max) await Promise.all(keys.slice(0, keys.length - max).map((k) => cache.delete(k)));
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // استثناء ملفات الصوت ونماذج الذكاء الاصطناعي الضخمة (يديرها المحرك بكاش مخصص)
+  // ملفات الصوت ونماذج الذكاء الاصطناعي الضخمة يديرها المحرك بكاش مخصص
   if (/\.(mp3|wasm|onnx|bin)$/i.test(url.pathname)) return;
   if (url.hostname.includes('tilawa.dev') || url.hostname.includes('everyayah.com')) return;
 
+  const sameOrigin = url.origin === self.location.origin;
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok && (url.origin === self.location.origin || url.hostname.includes('api.quran.com'))) {
+        if (res.ok && (sameOrigin || url.hostname.includes('api.quran.com'))) {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => undefined);
+          const target = sameOrigin ? SHELL_CACHE : RUNTIME_CACHE;
+          caches
+            .open(target)
+            .then((cache) => cache.put(req, copy))
+            .then(() => (sameOrigin ? undefined : trim(RUNTIME_CACHE, MAX_RUNTIME_ENTRIES)))
+            .catch(() => undefined);
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(async () => {
+        const hit = await caches.match(req);
+        if (hit) return hit;
+        // عند فتح الموقع بلا إنترنت نعيد الصفحة الرئيسية بدل خطأ المتصفح
+        if (req.mode === 'navigate') return (await caches.match('./index.html')) || (await caches.match('./')) || Response.error();
+        return Response.error();
+      })
   );
 });
