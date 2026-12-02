@@ -23,13 +23,14 @@ const TabFallback = (
     <p className="hint small">جارٍ التحميل…</p>
   </div>
 );
+
 import {
   BrandEmblem,
   IconAward,
   IconBookOpen,
   IconCheck,
+  IconChevronRight,
   IconFlame,
-  IconHistory,
   IconHome,
   IconMic,
   IconMoon,
@@ -38,7 +39,6 @@ import {
   IconShare,
   IconShuffle,
   IconSparkles,
-  IconStar,
   IconSun,
   IconUndo,
 } from './components/Icons';
@@ -56,12 +56,9 @@ import {
   completedDaySet,
   hasReadToday,
   wirdsByDay,
-  estimatedHasanat,
-  formatCompactAr,
   pushRecentPage,
   pageRangeLabel,
   toArabicDigits,
-  formatDateAr,
   type AppState,
   type BookmarkSlotId,
   type QiyamPosition,
@@ -73,11 +70,13 @@ import { fetchChapters, chapterName, type ApiVerse } from './lib/api';
 import { ayahAudioUrl, player } from './lib/audio';
 import { QUICK_SURAHS, getVerseOfTheDay, type HighlightColor } from './lib/quranMeta';
 
-type Tab = 'home' | 'qiyam' | 'tasmee' | 'history' | 'favorites' | 'settings';
+type Tab = 'home' | 'qiyam' | 'tasmee' | 'journey' | 'settings';
+type JourneySub = 'progress' | 'juz' | 'tadabbur' | 'history';
 
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState());
   const [tab, setTab] = useState<Tab>('home');
+  const [journeySub, setJourneySub] = useState<JourneySub>('progress');
   const [reading, setReading] = useState<{ wird: Wird; review: boolean } | null>(null);
   const [qiyamJump, setQiyamJump] = useState<{ page: number; verseKey?: string | null } | null>(null);
   const [celebrate, setCelebrate] = useState(false);
@@ -100,10 +99,10 @@ export default function App() {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       const colors: Record<ThemeName, string> = {
-        light: '#16365c',
-        sepia: '#8a611c',
-        dark: '#0c131f',
-        oled: '#05070b',
+        light: '#1f4e46',
+        sepia: '#7a5628',
+        dark: '#111615',
+        oled: '#050707',
       };
       metaTheme.setAttribute('content', colors[state.settings.theme]);
     }
@@ -135,7 +134,6 @@ export default function App() {
   const completedDays = useMemo(() => completedDaySet(state), [state]);
   const dayWirdsMap = useMemo(() => wirdsByDay(state), [state]);
   const readTodayFlag = useMemo(() => hasReadToday(state), [state]);
-  const hasanat = useMemo(() => estimatedHasanat(state), [state]);
   const dailyVerse = useMemo(() => getVerseOfTheDay(), []);
 
   const remaining = TOTAL_PAGES - readCount;
@@ -196,7 +194,7 @@ export default function App() {
           [slot]: { page, verseKey, surahName, updatedAt: new Date().toISOString() },
         },
       }));
-      notify('تم حفظ الفاصل المرجعي بنجاح');
+      notify('تم حفظ الفاصل المرجعي');
     },
     [notify]
   );
@@ -204,7 +202,7 @@ export default function App() {
   const clearBookmark = useCallback(
     (slot: BookmarkSlotId) => {
       setState((s) => ({ ...s, bookmarks: { ...s.bookmarks, [slot]: null } }));
-      notify('تمت إزالة الفاصل المرجعي');
+      notify('تمت إزالة الفاصل');
     },
     [notify]
   );
@@ -214,7 +212,6 @@ export default function App() {
     updateSettings({ theme: isDark ? 'light' : 'dark' });
   };
 
-  // ── عمليات الورد ──────────────────────────────────────────────────────────
   const drawNewWird = () => {
     setState((s) => {
       if (pendingWird(s)) return s;
@@ -238,10 +235,7 @@ export default function App() {
         wirds: s.wirds.map((x) => (x.id === wirdId ? { ...x, completedAt: new Date().toISOString() } : x)),
       };
       const nextStreak = computeStreak(nextBase);
-      const next: AppState = {
-        ...nextBase,
-        bestStreak: Math.max(s.bestStreak, nextStreak),
-      };
+      const next: AppState = { ...nextBase, bestStreak: Math.max(s.bestStreak, nextStreak) };
       if (finished) {
         setTimeout(() => setCelebrate(true), 60);
         return { ...next, readPages: [], khatmaCount: s.khatmaCount + 1 };
@@ -249,7 +243,7 @@ export default function App() {
       return next;
     });
     setReading(null);
-    notify('تقبّل الله — تم تسجيل إتمام الورد بنجاح');
+    notify('تقبّل الله — تم تسجيل إتمام الورد');
   };
 
   const undoLastCompletion = () => {
@@ -278,10 +272,7 @@ export default function App() {
       if (replacement.length === 0) return s;
       const updated = { ...p, pages: replacement, drawnAt: new Date().toISOString() };
       setReading((r) => (r && r.wird.id === p.id ? { ...r, wird: updated } : r));
-      return {
-        ...s,
-        wirds: s.wirds.map((w) => (w.id === p.id ? updated : w)),
-      };
+      return { ...s, wirds: s.wirds.map((w) => (w.id === p.id ? updated : w)) };
     });
     notify('تم اختيار صفحات بديلة للورد');
   };
@@ -297,7 +288,7 @@ export default function App() {
     if (usedElsewhere) {
       return {
         can: false,
-        reason: `الصفحة التالية (${toArabicDigits(next)}) سبق أن ظهرت في ورد آخر — لا يمكن ضمّها حتى لا تُحتسب مرتين.`,
+        reason: `الصفحة التالية (${toArabicDigits(next)}) ظهرت في ورد آخر مسبقًا.`,
         next,
       };
     }
@@ -362,7 +353,7 @@ export default function App() {
         ...s.favorites,
       ],
     }));
-    notify('حُفظت الآية في مفكرة التدبّر والمفضلة');
+    notify('حُفظت الآية في مفكرة التدبّر');
   };
 
   const handleImport = (importedState: AppState, qiyam: QiyamPosition | null) => {
@@ -382,57 +373,51 @@ export default function App() {
     return (
       <div className="app reader-shell">
         <Suspense fallback={TabFallback}>
-        <Reader
-          wird={reading.wird}
-          reviewMode={reading.review}
-          readingMode={readingMode}
-          spreadView={state.settings.spreadView}
-          tajweed={state.settings.tajweed}
-          theme={state.settings.theme}
-          reciterId={state.settings.reciterId}
-          highlights={state.highlights}
-          onReciter={(id) => updateSettings({ reciterId: id })}
-          onToggleSpread={() => updateSettings({ spreadView: !state.settings.spreadView })}
-          onToggleTajweed={() => updateSettings({ tajweed: !state.settings.tajweed })}
-          onTheme={(t: ThemeName) => updateSettings({ theme: t })}
-          onFont={(delta) =>
-            updateSettings({
-              fontScale: Math.min(1.6, Math.max(0.8, +(state.settings.fontScale + delta).toFixed(2))),
-            })
-          }
-          onBack={() => setReading(null)}
-          onComplete={!reading.review ? () => completeWird(reading.wird.id) : null}
-          onReplace={!reading.review ? replacePending : null}
-          onDelete={() => deleteWird(reading.wird.id)}
-          onExtend={!reading.review ? extendWird : null}
-          canExtend={extendInfo.can}
-          extendBlockReason={extendInfo.reason}
-          onFavorite={toggleFavorite}
-          isFavorite={(key) => state.favorites.some((f) => f.verseKey === key)}
-          onHighlight={setHighlight}
-          onSetBookmark={setBookmark}
-          onVisitPage={visitPage}
-          onTrackMinute={trackMinute}
-          onNotify={notify}
-        />
+          <Reader
+            wird={reading.wird}
+            reviewMode={reading.review}
+            readingMode={readingMode}
+            spreadView={state.settings.spreadView}
+            tajweed={state.settings.tajweed}
+            theme={state.settings.theme}
+            reciterId={state.settings.reciterId}
+            highlights={state.highlights}
+            onReciter={(id) => updateSettings({ reciterId: id })}
+            onToggleSpread={() => updateSettings({ spreadView: !state.settings.spreadView })}
+            onToggleTajweed={() => updateSettings({ tajweed: !state.settings.tajweed })}
+            onTheme={(t: ThemeName) => updateSettings({ theme: t })}
+            onFont={(delta) =>
+              updateSettings({
+                fontScale: Math.min(1.6, Math.max(0.8, +(state.settings.fontScale + delta).toFixed(2))),
+              })
+            }
+            onBack={() => setReading(null)}
+            onComplete={!reading.review ? () => completeWird(reading.wird.id) : null}
+            onReplace={!reading.review ? replacePending : null}
+            onDelete={() => deleteWird(reading.wird.id)}
+            onExtend={!reading.review ? extendWird : null}
+            canExtend={extendInfo.can}
+            extendBlockReason={extendInfo.reason}
+            onFavorite={toggleFavorite}
+            isFavorite={(key) => state.favorites.some((f) => f.verseKey === key)}
+            onHighlight={setHighlight}
+            onSetBookmark={setBookmark}
+            onVisitPage={visitPage}
+            onTrackMinute={trackMinute}
+            onNotify={notify}
+          />
         </Suspense>
         {toast && <div className="copy-toast">{toast}</div>}
       </div>
     );
   }
 
-  const navItems: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
+  // ٤ تبويبات رئيسية فقط — واضحة ومريحة وبلا ازدحام
+  const navItems: { id: Exclude<Tab, 'settings'>; label: string; icon: ReactNode }[] = [
     { id: 'home', label: 'اليوم', icon: <IconHome size={19} /> },
     { id: 'qiyam', label: 'المصحف', icon: <IconBookOpen size={19} /> },
     { id: 'tasmee', label: 'التسميع', icon: <IconMic size={19} /> },
-    { id: 'history', label: 'الإنجاز', icon: <IconHistory size={19} /> },
-    {
-      id: 'favorites',
-      label: 'التدبّر',
-      icon: <IconStar size={19} />,
-      badge: state.favorites.length > 0 ? state.favorites.length : undefined,
-    },
-    { id: 'settings', label: 'الإعدادات', icon: <IconSettings size={19} /> },
+    { id: 'journey', label: 'رحلتي', icon: <IconAward size={19} /> },
   ];
 
   return (
@@ -440,7 +425,7 @@ export default function App() {
       <header className="topbar glass">
         <div className="topbar-inner">
           <div className="brand" onClick={() => setTab('home')} role="button" tabIndex={0}>
-            <BrandEmblem size={36} />
+            <BrandEmblem size={34} />
             <div className="brand-text">
               <h1>{BRAND.name}</h1>
               <span>{BRAND.tagline}</span>
@@ -457,25 +442,32 @@ export default function App() {
               >
                 {item.icon}
                 <span>{item.label}</span>
-                {item.badge !== undefined && <span className="nav-badge">{toArabicDigits(item.badge)}</span>}
               </button>
             ))}
           </nav>
 
           <div className="topbar-actions">
             {streak > 0 && (
-              <span className="streak-pill" title="سلسلة الأيام المتتالية">
-                <IconFlame size={15} /> {toArabicDigits(streak)}
+              <span className="streak-pill" title="أيام متتالية">
+                <IconFlame size={14} /> {toArabicDigits(streak)}
               </span>
             )}
             <button
               type="button"
               className="icon-btn"
               onClick={quickToggleDark}
-              aria-label={isDarkTheme ? 'التبديل للوضع النهاري' : 'التبديل للوضع الليلي'}
-              title={isDarkTheme ? 'الوضع النهاري' : 'الوضع الليلي'}
+              aria-label={isDarkTheme ? 'الوضع النهاري' : 'الوضع الليلي'}
             >
-              {isDarkTheme ? <IconSun size={18} /> : <IconMoon size={18} />}
+              {isDarkTheme ? <IconSun size={17} /> : <IconMoon size={17} />}
+            </button>
+            <button
+              type="button"
+              className={tab === 'settings' ? 'icon-btn active' : 'icon-btn'}
+              onClick={() => setTab(tab === 'settings' ? 'home' : 'settings')}
+              aria-label="الإعدادات"
+              title="الإعدادات"
+            >
+              <IconSettings size={17} />
             </button>
           </div>
         </div>
@@ -491,10 +483,7 @@ export default function App() {
               <h2>تقبّل الله — أتممت الختمة!</h2>
               <p>
                 أكملت قراءة المصحف كاملًا ({toArabicDigits(TOTAL_PAGES)} صفحة).
-                {state.khatmaCount > 0 && <> هذه ختمتك رقم {toArabicDigits(state.khatmaCount)} المسجّلة.</>}
-              </p>
-              <p className="hint small">
-                بدأت الآن دورة جديدة من الصفر مع الاحتفاظ بسجلك ومفضلتك وأوسمتك.
+                {state.khatmaCount > 0 && <> هذه ختمتك رقم {toArabicDigits(state.khatmaCount)}.</>}
               </p>
               <button type="button" className="btn btn-primary big full" onClick={() => setCelebrate(false)}>
                 الحمد لله
@@ -503,24 +492,21 @@ export default function App() {
           </div>
         )}
 
+        {/* ─── تبويب اليوم: هادئ، متّزن، وبلا حشو ─── */}
         {tab === 'home' && (
-          <main className="content">
+          <main className="content home-calm">
             <section className="card hero-card">
               <div className="hero-layout">
-                <ProgressRing read={readCount} total={TOTAL_PAGES} />
+                <ProgressRing read={readCount} total={TOTAL_PAGES} size={176} />
                 <div className="hero-side">
                   <div className="hero-badges-row">
-                    <span className="hero-eyebrow">
-                      <IconSparkles size={14} />
-                      <span>{state.settings.wirdMode === 'sequential' ? 'ختمة متسلسلة' : 'ورد ذكي بلا تكرار'}</span>
-                    </span>
                     <span className={readTodayFlag ? 'daily-dot done' : 'daily-dot'}>
                       {readTodayFlag ? (
                         <>
-                          <IconCheck size={13} /> قرأت اليوم
+                          <IconCheck size={13} /> أتممت قراءة اليوم
                         </>
                       ) : (
-                        'لم تقرأ اليوم بعد'
+                        'ورد اليوم بانتظارك'
                       )}
                     </span>
                   </div>
@@ -529,13 +515,13 @@ export default function App() {
                     {remaining === 0
                       ? 'ختمت المصحف كاملًا!'
                       : pending
-                        ? 'وردك جاهز للقراءة الآن'
+                        ? `تابع وردك (${pageRangeLabel(pending.pages)})`
                         : 'ابدأ وردك القرآني اليوم'}
                   </h2>
+
                   {remaining > 0 && etaDate && (
-                    <p className="hint">
-                      بمعدل {toArabicDigits(perDay)} صفحات يوميًا تنهي الختمة خلال{' '}
-                      <strong>{toArabicDigits(daysLeft)} يومًا</strong> — بحلول <strong>{etaDate}</strong> بإذن الله.
+                    <p className="hint small">
+                      بمعدل {toArabicDigits(perDay)} صفحات يوميًا تختم بحلول <strong>{etaDate}</strong> بإذن الله.
                     </p>
                   )}
 
@@ -547,80 +533,50 @@ export default function App() {
                           className="btn btn-primary big"
                           onClick={() => setReading({ wird: pending, review: false })}
                         >
-                          <IconBookOpen size={19} /> متابعة القراءة ({pageRangeLabel(pending.pages)})
+                          <IconBookOpen size={18} /> متابعة القراءة
                         </button>
                         <button type="button" className="btn btn-ghost" onClick={replacePending}>
-                          <IconShuffle size={16} /> صفحات أخرى
+                          <IconShuffle size={15} /> صفحات أخرى
                         </button>
                       </div>
                     ) : remaining > 0 ? (
                       <button type="button" className="btn btn-primary big" onClick={drawNewWird}>
-                        <IconSparkles size={19} /> سحب ورد جديد ({toArabicDigits(perDay)} صفحات)
+                        <IconSparkles size={18} /> سحب ورد جديد ({toArabicDigits(perDay)} صفحات)
                       </button>
-                    ) : (
-                      <p className="hint">أتممت جميع الصفحات — يمكنك بدء دورة جديدة من الإعدادات.</p>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               </div>
 
-              <div className="stats-row">
-                <div className="stat-box">
-                  <span className="stat-icon gold">
-                    <IconFlame size={17} />
-                  </span>
+              <div className="calm-stats">
+                <div>
                   <strong>{toArabicDigits(streak)}</strong>
                   <span>أيام متتالية</span>
                 </div>
-                <div className="stat-box">
-                  <span className="stat-icon">
-                    <IconBookOpen size={17} />
-                  </span>
+                <div>
                   <strong>{toArabicDigits(remaining)}</strong>
                   <span>صفحة متبقية</span>
                 </div>
-                <div className="stat-box">
-                  <span className="stat-icon gold">
-                    <IconSparkles size={17} />
-                  </span>
-                  <strong>{toArabicDigits(hasanat)}</strong>
-                  <span>حسنات تقديرية</span>
-                </div>
-                <div className="stat-box">
-                  <span className="stat-icon">
-                    <IconAward size={17} />
-                  </span>
+                <div>
                   <strong>{toArabicDigits(state.khatmaCount)}</strong>
-                  <span>ختمات مكتملة</span>
+                  <span>ختمات</span>
                 </div>
               </div>
-
-              {pending && (
-                <div className="pending-strip">
-                  <span>
-                    الورد المعلّق: <strong>{pageRangeLabel(pending.pages)}</strong> — سُحب بتاريخ{' '}
-                    {formatDateAr(pending.drawnAt)}
-                  </span>
-                </div>
-              )}
 
               {hasCompleted && (
                 <div className="undo-row">
                   <button type="button" className="btn btn-ghost sm" onClick={undoLastCompletion}>
-                    <IconUndo size={15} /> تراجع عن آخر إتمام
+                    <IconUndo size={14} /> تراجع عن آخر إتمام
                   </button>
                 </div>
               )}
             </section>
 
-            {/* بطاقة آية اليوم */}
             <section className="card daily-verse-card">
               <div className="daily-verse-head">
-                <span className="hero-eyebrow" style={{ marginBottom: 0 }}>
-                  آية اليوم
-                </span>
+                <span className="hero-eyebrow">آية اليوم</span>
                 <span className="hint small">
-                  سورة {dailyVerse.surahName} — الآية {toArabicDigits(dailyVerse.ayahNumber)}
+                  سورة {dailyVerse.surahName} • الآية {toArabicDigits(dailyVerse.ayahNumber)}
                 </span>
               </div>
               <p className="daily-verse-text">{dailyVerse.text}</p>
@@ -646,7 +602,7 @@ export default function App() {
                   className="btn btn-ghost sm"
                   onClick={() => openInQiyam(dailyVerse.page, dailyVerse.verseKey)}
                 >
-                  <IconBookOpen size={14} /> قراءة في المصحف
+                  <IconBookOpen size={14} /> المصحف
                 </button>
                 <button
                   type="button"
@@ -660,12 +616,11 @@ export default function App() {
                     })
                   }
                 >
-                  <IconShare size={14} /> بطاقة مشاركة
+                  <IconShare size={14} /> بطاقة
                 </button>
               </div>
             </section>
 
-            {/* شريط السور المأثورة السريع */}
             <div className="quick-surah-strip">
               {QUICK_SURAHS.map((item) => (
                 <button
@@ -679,116 +634,168 @@ export default function App() {
                 </button>
               ))}
             </div>
-
-            <JuzMap readPages={state.readPages} onOpenPage={(p) => openInQiyam(p)} />
-
-            <CalendarView
-              completedDays={completedDays}
-              wirdsByDayMap={dayWirdsMap}
-              onReviewWird={(w) => setReading({ wird: w, review: true })}
-            />
-
-            <p className="hint small footnote">
-              تنبيه الصوت: نطق الكلمات المفردة من مقاطع Quran.com التعليمية، أما تلاوة الآيات كاملة فبصوت القارئ
-              المختار (١٨ قارئًا متاحًا في الإعدادات).
-            </p>
           </main>
         )}
 
+        {/* ─── تبويب المصحف: يفتح مباشرة على الآيات ─── */}
         {tab === 'qiyam' && (
           <main className="content">
             <Suspense fallback={TabFallback}>
-            <QiyamView
-              readingMode={readingMode}
-              tajweed={state.settings.tajweed}
-              reciterId={state.settings.reciterId}
-              highlights={state.highlights}
-              recentPages={state.recentPages}
-              onReciter={(id) => updateSettings({ reciterId: id })}
-              onToggleTajweed={() => updateSettings({ tajweed: !state.settings.tajweed })}
-              initialPage={qiyamJump?.page ?? null}
-              initialVerseKey={qiyamJump?.verseKey ?? null}
-              onClearInitial={() => setQiyamJump(null)}
-              onFavorite={toggleFavorite}
-              isFavorite={(key) => state.favorites.some((f) => f.verseKey === key)}
-              onHighlight={setHighlight}
-              onSetBookmark={setBookmark}
-              onVisitPage={visitPage}
-              onTrackMinute={trackMinute}
-              onNotify={notify}
-            />
+              <QiyamView
+                readingMode={readingMode}
+                tajweed={state.settings.tajweed}
+                reciterId={state.settings.reciterId}
+                highlights={state.highlights}
+                recentPages={state.recentPages}
+                onReciter={(id) => updateSettings({ reciterId: id })}
+                onToggleTajweed={() => updateSettings({ tajweed: !state.settings.tajweed })}
+                initialPage={qiyamJump?.page ?? null}
+                initialVerseKey={qiyamJump?.verseKey ?? null}
+                onClearInitial={() => setQiyamJump(null)}
+                onFavorite={toggleFavorite}
+                isFavorite={(key) => state.favorites.some((f) => f.verseKey === key)}
+                onHighlight={setHighlight}
+                onSetBookmark={setBookmark}
+                onVisitPage={visitPage}
+                onTrackMinute={trackMinute}
+                onNotify={notify}
+              />
             </Suspense>
           </main>
         )}
 
+        {/* ─── تبويب التسميع: مفتاح تبديل هادئ بين الحر والمحدد ─── */}
         {tab === 'tasmee' && (
           <main className="content">
             <Suspense fallback={TabFallback}>
-            <TasmeeView
-              reciterId={state.settings.reciterId}
-              sessions={state.tasmeeSessions}
-              onSaveSession={(record) =>
-                setState((st) => ({ ...st, tasmeeSessions: [record, ...st.tasmeeSessions].slice(0, 30) }))
-              }
-            />
+              <TasmeeView
+                reciterId={state.settings.reciterId}
+                sessions={state.tasmeeSessions}
+                onSaveSession={(record) =>
+                  setState((st) => ({ ...st, tasmeeSessions: [record, ...st.tasmeeSessions].slice(0, 30) }))
+                }
+              />
             </Suspense>
           </main>
         )}
 
-        {tab === 'history' && (
+        {/* ─── تبويب رحلتي: يجمع التقويم والأجزاء والتدبّر والسجل بنظام مرتّب ─── */}
+        {tab === 'journey' && (
           <main className="content">
-            <Suspense fallback={TabFallback}>
-            <HistoryView
-              state={state}
-              streak={streak}
-              onOpenWird={(w, review) => setReading({ wird: w, review })}
-              onDeleteWird={deleteWird}
-            />
-            </Suspense>
+            <div className="style-pills journey-tabs">
+              <button
+                type="button"
+                className={journeySub === 'progress' ? 'pill active' : 'pill'}
+                onClick={() => setJourneySub('progress')}
+              >
+                التقويم والإنجاز
+              </button>
+              <button
+                type="button"
+                className={journeySub === 'juz' ? 'pill active' : 'pill'}
+                onClick={() => setJourneySub('juz')}
+              >
+                الأجزاء (٣٠)
+              </button>
+              <button
+                type="button"
+                className={journeySub === 'tadabbur' ? 'pill active' : 'pill'}
+                onClick={() => setJourneySub('tadabbur')}
+              >
+                التدبّر والفواصل
+              </button>
+              <button
+                type="button"
+                className={journeySub === 'history' ? 'pill active' : 'pill'}
+                onClick={() => setJourneySub('history')}
+              >
+                سجل الأوراد
+              </button>
+            </div>
+
+            {journeySub === 'progress' && (
+              <>
+                <CalendarView
+                  completedDays={completedDays}
+                  wirdsByDayMap={dayWirdsMap}
+                  onReviewWird={(w) => setReading({ wird: w, review: true })}
+                />
+                <Suspense fallback={TabFallback}>
+                  <HistoryView
+                    state={state}
+                    streak={streak}
+                    onOpenWird={(w, review) => setReading({ wird: w, review })}
+                    onDeleteWird={deleteWird}
+                  />
+                </Suspense>
+              </>
+            )}
+
+            {journeySub === 'juz' && (
+              <JuzMap readPages={state.readPages} onOpenPage={(p) => openInQiyam(p)} />
+            )}
+
+            {journeySub === 'tadabbur' && (
+              <Suspense fallback={TabFallback}>
+                <FavoritesView
+                  favorites={state.favorites}
+                  bookmarks={state.bookmarks}
+                  highlights={state.highlights}
+                  reciterId={state.settings.reciterId}
+                  onUpdateNote={(id, note) =>
+                    setState((s) => ({
+                      ...s,
+                      favorites: s.favorites.map((f) => (f.id === id ? { ...f, note } : f)),
+                    }))
+                  }
+                  onRemove={(id) => {
+                    setState((s) => ({ ...s, favorites: s.favorites.filter((f) => f.id !== id) }));
+                    notify('تمت الإزالة من المفضلة');
+                  }}
+                  onClearBookmark={clearBookmark}
+                  onRemoveHighlight={(vk) => setHighlight(vk, null)}
+                  onOpenPage={(page, vk) => openInQiyam(page, vk ?? null)}
+                  onNotify={notify}
+                />
+              </Suspense>
+            )}
+
+            {journeySub === 'history' && (
+              <Suspense fallback={TabFallback}>
+                <HistoryView
+                  state={state}
+                  streak={streak}
+                  onOpenWird={(w, review) => setReading({ wird: w, review })}
+                  onDeleteWird={deleteWird}
+                />
+              </Suspense>
+            )}
           </main>
         )}
 
-        {tab === 'favorites' && (
-          <main className="content">
-            <Suspense fallback={TabFallback}>
-            <FavoritesView
-              favorites={state.favorites}
-              bookmarks={state.bookmarks}
-              highlights={state.highlights}
-              reciterId={state.settings.reciterId}
-              onUpdateNote={(id, note) =>
-                setState((s) => ({ ...s, favorites: s.favorites.map((f) => (f.id === id ? { ...f, note } : f)) }))
-              }
-              onRemove={(id) => {
-                setState((s) => ({ ...s, favorites: s.favorites.filter((f) => f.id !== id) }));
-                notify('تمت الإزالة من المفضلة');
-              }}
-              onClearBookmark={clearBookmark}
-              onRemoveHighlight={(vk) => setHighlight(vk, null)}
-              onOpenPage={(page, vk) => openInQiyam(page, vk ?? null)}
-              onNotify={notify}
-            />
-            </Suspense>
-          </main>
-        )}
-
+        {/* ─── الإعدادات: تُفتح من أيقونة الترس في الأعلى ─── */}
         {tab === 'settings' && (
           <main className="content">
+            <div className="row" style={{ marginTop: 0 }}>
+              <button type="button" className="btn btn-ghost sm" onClick={() => setTab('home')}>
+                <IconChevronRight size={16} /> العودة للرئيسية
+              </button>
+            </div>
             {!confirmReset ? (
               <Suspense fallback={TabFallback}>
-            <SettingsView
-                state={state}
-                onChange={updateSettings}
-                onImport={handleImport}
-                onResetAll={() => setConfirmReset(true)}
-                onNotify={notify}
-              />
+                <SettingsView
+                  state={state}
+                  onChange={updateSettings}
+                  onImport={handleImport}
+                  onResetAll={() => setConfirmReset(true)}
+                  onNotify={notify}
+                />
               </Suspense>
             ) : (
               <div className="card">
                 <h3>تصفير كل البيانات؟</h3>
                 <p className="hint">
-                  سيتم حذف الصفحات المقروءة وكل الأوراد والمفضلة والفواصل نهائيًا. يُنصح بتصدير نسخة احتياطية أولًا.
+                  سيتم حذف الصفحات المقروءة والأوراد والمفضلة والفواصل نهائيًا. يُنصح بتصدير نسخة احتياطية أولًا.
                 </p>
                 <div className="row">
                   <button
@@ -798,7 +805,7 @@ export default function App() {
                       localStorage.removeItem(STORAGE_KEY);
                       setState(loadState());
                       setConfirmReset(false);
-                      notify('تم تصفير البيانات بنجاح');
+                      notify('تم تصفير البيانات');
                     }}
                   >
                     نعم، صفّر كل شيء
@@ -813,6 +820,7 @@ export default function App() {
         )}
       </div>
 
+      {/* شريط سفلي هادئ من ٤ تبويبات فقط */}
       <nav className="mobile-dock glass" aria-label="التنقل السريع">
         {navItems.map((item) => (
           <button
@@ -821,10 +829,7 @@ export default function App() {
             className={tab === item.id ? 'dock-tab active' : 'dock-tab'}
             onClick={() => setTab(item.id)}
           >
-            <span className="dock-tab-icon">
-              {item.icon}
-              {item.badge !== undefined && <span className="dock-dot" />}
-            </span>
+            <span className="dock-tab-icon">{item.icon}</span>
             <span>{item.label}</span>
           </button>
         ))}
