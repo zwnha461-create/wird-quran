@@ -1,10 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Mushaf } from '../tilawa/mushaf';
-import { indexQuran, type QuranVerse } from '../tilawa/quran-words';
 
-// مسرح المصحف المتحرك من Tilawa — نفس وحدات GitHub الأصلية (src/tilawa/*)
-// مدمجة هنا كجزء من بنية الموقع نفسه، لا موقعًا داخل موقع:
-// صفحات تُقلَّب وتُبحث وتستقر على موضعك، ومتابعة كلمة بكلمة على الصفحة نفسها.
+// مسرح المصحف المتحرك من Tilawa — مدمج أصليًا في بنية الموقع
+// يعتمد على ملف quran-text.txt الموحّد (1.4 MB فقط) داخل mushaf.ts دون تكرار.
 
 export interface AyahRef {
   surah: number;
@@ -24,7 +22,6 @@ export interface TilawaStageHandle {
 }
 
 interface Props {
-  /** المثال المتحرك يعمل في وضع الإعداد فقط */
   exampleActive: boolean;
 }
 
@@ -45,19 +42,12 @@ const TilawaStage = forwardRef<TilawaStageHandle, Props>(({ exampleActive }, ref
       const { createMushaf } = await import('../tilawa/mushaf');
       if (cancelled || !mountRef.current) return;
       const m = await createMushaf(mountRef.current);
-      if (cancelled) return;
-      mushafRef.current = m;
-      // نص المصحف الكامل لعرض الصفحات بخطها الحقيقي
-      try {
-        const res = await fetch(`${import.meta.env.BASE_URL}tilawa-data/quran.json`);
-        if (res.ok) {
-          const verses = (await res.json()) as QuranVerse[];
-          if (!cancelled) m.setText(indexQuran(verses));
-        }
-      } catch {
-        // الصفحات تظهر ببياناتها المطبوعة حتى بدون النص الكامل
+      if (cancelled) {
+        m.destroy();
+        return;
       }
-      if (cancelled || !statusRef.current || !noteRef.current) return;
+      mushafRef.current = m;
+      if (!statusRef.current || !noteRef.current) return;
       const { createMushafExample } = await import('../tilawa/example');
       if (cancelled) return;
       exampleRef.current = createMushafExample(m, {
@@ -72,6 +62,7 @@ const TilawaStage = forwardRef<TilawaStageHandle, Props>(({ exampleActive }, ref
       cancelled = true;
       exampleRef.current?.stop();
       exampleRef.current = null;
+      mushafRef.current?.destroy();
       mushafRef.current = null;
     };
   }, []);
