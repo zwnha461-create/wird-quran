@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { BRAND } from './config/brand';
 import ProgressRing from './components/ProgressRing';
 import Reader from './components/Reader';
 import CalendarView from './components/CalendarView';
@@ -7,16 +8,19 @@ import SettingsView from './components/SettingsView';
 import QiyamView from './components/QiyamView';
 import JuzMap from './components/JuzMap';
 import HistoryView from './components/HistoryView';
+import AyahCardModal, { type ShareableAyah } from './components/AyahCardModal';
 import {
   BrandEmblem,
   IconAward,
   IconBookOpen,
-  IconClock,
+  IconCheck,
   IconFlame,
   IconHistory,
   IconHome,
   IconMoon,
+  IconPlay,
   IconSettings,
+  IconShare,
   IconShuffle,
   IconSparkles,
   IconStar,
@@ -35,18 +39,24 @@ import {
   drawPages,
   computeStreak,
   completedDaySet,
+  hasReadToday,
   wirdsByDay,
-  totalReadingMinutes,
+  estimatedHasanat,
+  formatCompactAr,
+  pushRecentPage,
   pageRangeLabel,
   toArabicDigits,
   formatDateAr,
   type AppState,
+  type BookmarkSlotId,
   type QiyamPosition,
   type ReadingMode,
   type ThemeName,
   type Wird,
 } from './lib/store';
 import { fetchChapters, chapterName, type ApiVerse } from './lib/api';
+import { ayahAudioUrl, player } from './lib/audio';
+import { QUICK_SURAHS, getVerseOfTheDay, type HighlightColor } from './lib/quranMeta';
 
 type Tab = 'home' | 'qiyam' | 'history' | 'favorites' | 'settings';
 
@@ -54,10 +64,11 @@ export default function App() {
   const [state, setState] = useState<AppState>(() => loadState());
   const [tab, setTab] = useState<Tab>('home');
   const [reading, setReading] = useState<{ wird: Wird; review: boolean } | null>(null);
-  const [qiyamJumpPage, setQiyamJumpPage] = useState<number | null>(null);
+  const [qiyamJump, setQiyamJump] = useState<{ page: number; verseKey?: string | null } | null>(null);
   const [celebrate, setCelebrate] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [shareDaily, setShareDaily] = useState<ShareableAyah | null>(null);
   const [wideScreen, setWideScreen] = useState<boolean>(
     () => typeof window !== 'undefined' && window.innerWidth >= 900
   );
@@ -65,8 +76,12 @@ export default function App() {
   useEffect(() => saveState(state), [state]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = state.settings.theme;
-    document.documentElement.style.setProperty('--font-scale', String(state.settings.fontScale));
+    const root = document.documentElement;
+    root.dataset.theme = state.settings.theme;
+    root.dataset.accent = state.settings.accent;
+    root.dataset.font = state.settings.mushafFont;
+    root.dataset.lh = state.settings.lineHeight;
+    root.style.setProperty('--font-scale', String(state.settings.fontScale));
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       const colors: Record<ThemeName, string> = {
@@ -77,7 +92,13 @@ export default function App() {
       };
       metaTheme.setAttribute('content', colors[state.settings.theme]);
     }
-  }, [state.settings.theme, state.settings.fontScale]);
+  }, [
+    state.settings.theme,
+    state.settings.accent,
+    state.settings.mushafFont,
+    state.settings.lineHeight,
+    state.settings.fontScale,
+  ]);
 
   useEffect(() => {
     const onResize = () => setWideScreen(window.innerWidth >= 900);
@@ -85,9 +106,7 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const notify = useCallback((msg: string) => {
-    setToast(msg);
-  }, []);
+  const notify = useCallback((msg: string) => setToast(msg), []);
 
   useEffect(() => {
     if (!toast) return;
@@ -100,7 +119,10 @@ export default function App() {
   const streak = useMemo(() => computeStreak(state), [state]);
   const completedDays = useMemo(() => completedDaySet(state), [state]);
   const dayWirdsMap = useMemo(() => wirdsByDay(state), [state]);
-  const totalMins = useMemo(() => totalReadingMinutes(state), [state]);
+  const readTodayFlag = useMemo(() => hasReadToday(state), [state]);
+  const hasanat = useMemo(() => estimatedHasanat(state), [state]);
+  const dailyVerse = useMemo(() => getVerseOfTheDay(), []);
+
   const remaining = TOTAL_PAGES - readCount;
   const perDay = state.settings.pagesPerWird;
   const daysLeft = remaining > 0 ? Math.ceil(remaining / perDay) : 0;
@@ -129,6 +151,48 @@ export default function App() {
       },
     }));
   }, []);
+
+  const visitPage = useCallback((page: number) => {
+    setState((s) => {
+      if (s.recentPages[0] === page) return s;
+      return { ...s, recentPages: pushRecentPage(s.recentPages, page) };
+    });
+  }, []);
+
+  const setHighlight = useCallback(
+    (verseKey: string, color: HighlightColor | null) => {
+      setState((s) => {
+        const next = { ...s.highlights };
+        if (color === null) delete next[verseKey];
+        else next[verseKey] = color;
+        return { ...s, highlights: next };
+      });
+      notify(color ? 'تم تظليل الآية' : 'تمت إزالة التظليل');
+    },
+    [notify]
+  );
+
+  const setBookmark = useCallback(
+    (slot: BookmarkSlotId, page: number, verseKey: string, surahName: string) => {
+      setState((s) => ({
+        ...s,
+        bookmarks: {
+          ...s.bookmarks,
+          [slot]: { page, verseKey, surahName, updatedAt: new Date().toISOString() },
+        },
+      }));
+      notify('تم حفظ الفاصل المرجعي بنجاح');
+    },
+    [notify]
+  );
+
+  const clearBookmark = useCallback(
+    (slot: BookmarkSlotId) => {
+      setState((s) => ({ ...s, bookmarks: { ...s.bookmarks, [slot]: null } }));
+      notify('تمت إزالة الفاصل المرجعي');
+    },
+    [notify]
+  );
 
   const quickToggleDark = () => {
     const isDark = state.settings.theme === 'dark' || state.settings.theme === 'oled';
@@ -253,7 +317,6 @@ export default function App() {
     notify('تم حذف الورد');
   };
 
-  // ── المفضلة ───────────────────────────────────────────────────────────────
   const toggleFavorite = async (page: number, verse: ApiVerse) => {
     const exists = state.favorites.find((f) => f.verseKey === verse.verse_key);
     if (exists) {
@@ -292,10 +355,14 @@ export default function App() {
     if (qiyam) saveQiyamPosition(qiyam);
   };
 
+  const openInQiyam = (page: number, verseKey?: string | null) => {
+    setQiyamJump({ page, verseKey: verseKey ?? null });
+    setTab('qiyam');
+  };
+
   const hasCompleted = state.wirds.some((w) => w.completedAt);
   const isDarkTheme = state.settings.theme === 'dark' || state.settings.theme === 'oled';
 
-  // وضع القراءة المستقل
   if (reading) {
     return (
       <div className="app reader-shell">
@@ -303,10 +370,14 @@ export default function App() {
           wird={reading.wird}
           reviewMode={reading.review}
           readingMode={readingMode}
+          spreadView={state.settings.spreadView}
+          tajweed={state.settings.tajweed}
           theme={state.settings.theme}
           reciterId={state.settings.reciterId}
+          highlights={state.highlights}
           onReciter={(id) => updateSettings({ reciterId: id })}
-          onToggleMode={() => updateSettings({ readingMode: readingMode === 'ipad' ? 'phone' : 'ipad' })}
+          onToggleSpread={() => updateSettings({ spreadView: !state.settings.spreadView })}
+          onToggleTajweed={() => updateSettings({ tajweed: !state.settings.tajweed })}
           onTheme={(t: ThemeName) => updateSettings({ theme: t })}
           onFont={(delta) =>
             updateSettings({
@@ -322,6 +393,9 @@ export default function App() {
           extendBlockReason={extendInfo.reason}
           onFavorite={toggleFavorite}
           isFavorite={(key) => state.favorites.some((f) => f.verseKey === key)}
+          onHighlight={setHighlight}
+          onSetBookmark={setBookmark}
+          onVisitPage={visitPage}
           onTrackMinute={trackMinute}
           onNotify={notify}
         />
@@ -333,10 +407,10 @@ export default function App() {
   const navItems: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
     { id: 'home', label: 'اليوم', icon: <IconHome size={19} /> },
     { id: 'qiyam', label: 'المصحف', icon: <IconBookOpen size={19} /> },
-    { id: 'history', label: 'السجل', icon: <IconHistory size={19} /> },
+    { id: 'history', label: 'الإنجاز', icon: <IconHistory size={19} /> },
     {
       id: 'favorites',
-      label: 'المفضلة',
+      label: 'التدبّر',
       icon: <IconStar size={19} />,
       badge: state.favorites.length > 0 ? state.favorites.length : undefined,
     },
@@ -350,8 +424,8 @@ export default function App() {
           <div className="brand" onClick={() => setTab('home')} role="button" tabIndex={0}>
             <BrandEmblem size={36} />
             <div className="brand-text">
-              <h1>ورد القرآن</h1>
-              <span>مصحف المدينة • {toArabicDigits(TOTAL_PAGES)} صفحة</span>
+              <h1>{BRAND.name}</h1>
+              <span>{BRAND.tagline}</span>
             </div>
           </div>
 
@@ -402,7 +476,7 @@ export default function App() {
                 {state.khatmaCount > 0 && <> هذه ختمتك رقم {toArabicDigits(state.khatmaCount)} المسجّلة.</>}
               </p>
               <p className="hint small">
-                بدأت الآن دورة جديدة من الصفر مع الاحتفاظ بسجلك ومفضلتك — صفحاتك جاهزة لوَرد جديد.
+                بدأت الآن دورة جديدة من الصفر مع الاحتفاظ بسجلك ومفضلتك وأوسمتك.
               </p>
               <button type="button" className="btn btn-primary big full" onClick={() => setCelebrate(false)}>
                 الحمد لله
@@ -417,10 +491,22 @@ export default function App() {
               <div className="hero-layout">
                 <ProgressRing read={readCount} total={TOTAL_PAGES} />
                 <div className="hero-side">
-                  <div className="hero-eyebrow">
-                    <IconSparkles size={15} />
-                    <span>{state.settings.wirdMode === 'sequential' ? 'ختمة متسلسلة' : 'ورد ذكي بلا تكرار'}</span>
+                  <div className="hero-badges-row">
+                    <span className="hero-eyebrow">
+                      <IconSparkles size={14} />
+                      <span>{state.settings.wirdMode === 'sequential' ? 'ختمة متسلسلة' : 'ورد ذكي بلا تكرار'}</span>
+                    </span>
+                    <span className={readTodayFlag ? 'daily-dot done' : 'daily-dot'}>
+                      {readTodayFlag ? (
+                        <>
+                          <IconCheck size={13} /> قرأت اليوم
+                        </>
+                      ) : (
+                        'لم تقرأ اليوم بعد'
+                      )}
+                    </span>
                   </div>
+
                   <h2 className="hero-title">
                     {remaining === 0
                       ? 'ختمت المصحف كاملًا!'
@@ -477,17 +563,17 @@ export default function App() {
                 </div>
                 <div className="stat-box">
                   <span className="stat-icon gold">
+                    <IconSparkles size={17} />
+                  </span>
+                  <strong>{formatCompactAr(hasanat)}</strong>
+                  <span>حسنات تقديرية</span>
+                </div>
+                <div className="stat-box">
+                  <span className="stat-icon">
                     <IconAward size={17} />
                   </span>
                   <strong>{toArabicDigits(state.khatmaCount)}</strong>
                   <span>ختمات مكتملة</span>
-                </div>
-                <div className="stat-box">
-                  <span className="stat-icon">
-                    <IconClock size={17} />
-                  </span>
-                  <strong>{toArabicDigits(totalMins)}</strong>
-                  <span>دقيقة تلاوة</span>
                 </div>
               </div>
 
@@ -509,13 +595,74 @@ export default function App() {
               )}
             </section>
 
-            <JuzMap
-              readPages={state.readPages}
-              onOpenPage={(p) => {
-                setQiyamJumpPage(p);
-                setTab('qiyam');
-              }}
-            />
+            {/* بطاقة آية اليوم */}
+            <section className="card daily-verse-card">
+              <div className="daily-verse-head">
+                <span className="hero-eyebrow" style={{ marginBottom: 0 }}>
+                  آية اليوم
+                </span>
+                <span className="hint small">
+                  سورة {dailyVerse.surahName} — الآية {toArabicDigits(dailyVerse.ayahNumber)}
+                </span>
+              </div>
+              <p className="daily-verse-text">{dailyVerse.text}</p>
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn btn-ghost sm"
+                  onClick={() => {
+                    const [s, a] = dailyVerse.verseKey.split(':').map(Number);
+                    player.play(
+                      ayahAudioUrl(s, a, state.settings.reciterId),
+                      `ayah:${dailyVerse.verseKey}`,
+                      undefined,
+                      1,
+                      `سورة ${dailyVerse.surahName} • الآية ${toArabicDigits(dailyVerse.ayahNumber)}`
+                    );
+                  }}
+                >
+                  <IconPlay size={14} /> استماع
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost sm"
+                  onClick={() => openInQiyam(dailyVerse.page, dailyVerse.verseKey)}
+                >
+                  <IconBookOpen size={14} /> قراءة في المصحف
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost sm"
+                  onClick={() =>
+                    setShareDaily({
+                      verseKey: dailyVerse.verseKey,
+                      surahName: dailyVerse.surahName,
+                      ayahNumber: dailyVerse.ayahNumber,
+                      text: dailyVerse.text,
+                    })
+                  }
+                >
+                  <IconShare size={14} /> بطاقة مشاركة
+                </button>
+              </div>
+            </section>
+
+            {/* شريط السور المأثورة السريع */}
+            <div className="quick-surah-strip">
+              {QUICK_SURAHS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="quick-chip"
+                  onClick={() => openInQiyam(item.page, item.verseKey ?? null)}
+                >
+                  <strong>{item.label}</strong>
+                  <span>{item.subtitle}</span>
+                </button>
+              ))}
+            </div>
+
+            <JuzMap readPages={state.readPages} onOpenPage={(p) => openInQiyam(p)} />
 
             <CalendarView
               completedDays={completedDays}
@@ -524,8 +671,8 @@ export default function App() {
             />
 
             <p className="hint small footnote">
-              تنبيه الصوت: نطق الكلمات المفردة من مقاطع Quran.com التعليمية، أما تلاوة الآيات كاملة فبصوت القارئ الذي
-              تختاره (الافتراضي: الشيخ علي جابر).
+              تنبيه الصوت: نطق الكلمات المفردة من مقاطع Quran.com التعليمية، أما تلاوة الآيات كاملة فبصوت القارئ
+              المختار (١٨ قارئًا متاحًا في الإعدادات).
             </p>
           </main>
         )}
@@ -534,12 +681,20 @@ export default function App() {
           <main className="content">
             <QiyamView
               readingMode={readingMode}
+              tajweed={state.settings.tajweed}
               reciterId={state.settings.reciterId}
+              highlights={state.highlights}
+              recentPages={state.recentPages}
               onReciter={(id) => updateSettings({ reciterId: id })}
-              initialPage={qiyamJumpPage}
-              onClearInitialPage={() => setQiyamJumpPage(null)}
+              onToggleTajweed={() => updateSettings({ tajweed: !state.settings.tajweed })}
+              initialPage={qiyamJump?.page ?? null}
+              initialVerseKey={qiyamJump?.verseKey ?? null}
+              onClearInitial={() => setQiyamJump(null)}
               onFavorite={toggleFavorite}
               isFavorite={(key) => state.favorites.some((f) => f.verseKey === key)}
+              onHighlight={setHighlight}
+              onSetBookmark={setBookmark}
+              onVisitPage={visitPage}
               onTrackMinute={trackMinute}
               onNotify={notify}
             />
@@ -561,6 +716,8 @@ export default function App() {
           <main className="content">
             <FavoritesView
               favorites={state.favorites}
+              bookmarks={state.bookmarks}
+              highlights={state.highlights}
               reciterId={state.settings.reciterId}
               onUpdateNote={(id, note) =>
                 setState((s) => ({ ...s, favorites: s.favorites.map((f) => (f.id === id ? { ...f, note } : f)) }))
@@ -569,10 +726,9 @@ export default function App() {
                 setState((s) => ({ ...s, favorites: s.favorites.filter((f) => f.id !== id) }));
                 notify('تمت الإزالة من المفضلة');
               }}
-              onOpenPage={(page) => {
-                const w: Wird = { id: `fav-${page}`, pages: [page], drawnAt: new Date().toISOString(), completedAt: null };
-                setReading({ wird: w, review: true });
-              }}
+              onClearBookmark={clearBookmark}
+              onRemoveHighlight={(vk) => setHighlight(vk, null)}
+              onOpenPage={(page, vk) => openInQiyam(page, vk ?? null)}
               onNotify={notify}
             />
           </main>
@@ -592,8 +748,7 @@ export default function App() {
               <div className="card">
                 <h3>تصفير كل البيانات؟</h3>
                 <p className="hint">
-                  سيتم حذف الصفحات المقروءة وكل الأوراد والمفضلة ودقائق القراءة نهائيًا. يُنصح بتصدير نسخة احتياطية
-                  أولًا.
+                  سيتم حذف الصفحات المقروءة وكل الأوراد والمفضلة والفواصل نهائيًا. يُنصح بتصدير نسخة احتياطية أولًا.
                 </p>
                 <div className="row">
                   <button
@@ -618,7 +773,6 @@ export default function App() {
         )}
       </div>
 
-      {/* شريط التنقل السفلي للجوال */}
       <nav className="mobile-dock glass" aria-label="التنقل السريع">
         {navItems.map((item) => (
           <button
@@ -635,6 +789,10 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      {shareDaily && (
+        <AyahCardModal ayah={shareDaily} onClose={() => setShareDaily(null)} onNotify={notify} />
+      )}
 
       {toast && <div className="copy-toast">{toast}</div>}
     </div>
