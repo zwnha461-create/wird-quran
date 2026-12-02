@@ -1,4 +1,4 @@
-// ─── ورد القرآن v3 — إدارة الحالة والتخزين المحلي والنسخ الاحتياطي ─────────────
+// ─── ورد القرآن v4 — إدارة الحالة والتخزين المحلي وسجل التسميع ────────────────
 // متوافق بالكامل مع بيانات الإصدارات السابقة (wird-quran-v1) بدون فقدان أي سجل.
 
 import { BRAND } from '../config/brand';
@@ -8,7 +8,7 @@ export const TOTAL_PAGES = 604;
 export const STORAGE_KEY = 'wird-quran-v1';
 
 export type ThemeName = 'light' | 'sepia' | 'dark' | 'oled';
-export type AccentName = 'emerald' | 'navy' | 'gold' | 'burgundy';
+export type AccentName = 'sapphire' | 'emerald' | 'amber' | 'plum';
 export type ReadingMode = 'phone' | 'ipad';
 export type WirdMode = 'random' | 'sequential';
 export type MushafFont = 'amiri' | 'scheherazade';
@@ -40,17 +40,28 @@ export interface BookmarkEntry {
   updatedAt: string;
 }
 
+export interface TasmeeSessionRecord {
+  id: string;
+  surah: number;
+  surahName: string;
+  fromAyah: number;
+  toAyah: number;
+  mistakes: number;
+  blindMode: boolean;
+  createdAt: string;
+}
+
 export interface Settings {
   pagesPerWird: number;
   wirdMode: WirdMode;
   theme: ThemeName;
   accent: AccentName;
   readingMode: ReadingMode | null;
-  spreadView: boolean; // عرض صفحتين متقابلتين على الشاشات الواسعة
+  spreadView: boolean;
   mushafFont: MushafFont;
   lineHeight: LineHeightMode;
   fontScale: number;
-  tajweed: boolean; // تلوين أحكام التجويد
+  tajweed: boolean;
   reciterId: string;
 }
 
@@ -60,7 +71,8 @@ export interface AppState {
   favorites: Favorite[];
   bookmarks: Record<BookmarkSlotId, BookmarkEntry | null>;
   highlights: Record<string, HighlightColor>;
-  recentPages: number[]; // آخر ١٠ صفحات تمت زيارتها
+  recentPages: number[];
+  tasmeeSessions: TasmeeSessionRecord[];
   khatmaCount: number;
   bestStreak: number;
   dailyMinutes: Record<string, number>;
@@ -95,6 +107,7 @@ export function defaultState(): AppState {
     bookmarks: defaultBookmarks(),
     highlights: {},
     recentPages: [],
+    tasmeeSessions: [],
     khatmaCount: 0,
     bestStreak: 0,
     dailyMinutes: {},
@@ -113,20 +126,25 @@ export function loadState(): AppState {
   }
 }
 
+function mapLegacyAccent(raw: unknown): AccentName {
+  if (raw === 'sapphire' || raw === 'navy') return 'sapphire';
+  if (raw === 'emerald') return 'emerald';
+  if (raw === 'amber' || raw === 'gold') return 'amber';
+  if (raw === 'plum' || raw === 'burgundy') return 'plum';
+  return BRAND.defaultAccent;
+}
+
 export function normalizeState(parsed: Partial<AppState>): AppState {
   const base = defaultState();
   const rawSettings: Partial<Settings> = parsed.settings ?? {};
   const validThemes: ThemeName[] = ['light', 'sepia', 'dark', 'oled'];
-  const validAccents: AccentName[] = ['emerald', 'navy', 'gold', 'burgundy'];
   const validFonts: MushafFont[] = ['amiri', 'scheherazade'];
   const validLH: LineHeightMode[] = ['compact', 'normal', 'relaxed'];
 
   const theme: ThemeName = validThemes.includes(rawSettings.theme as ThemeName)
     ? (rawSettings.theme as ThemeName)
     : base.settings.theme;
-  const accent: AccentName = validAccents.includes(rawSettings.accent as AccentName)
-    ? (rawSettings.accent as AccentName)
-    : base.settings.accent;
+  const accent: AccentName = mapLegacyAccent(rawSettings.accent);
   const mushafFont: MushafFont = validFonts.includes(rawSettings.mushafFont as MushafFont)
     ? (rawSettings.mushafFont as MushafFont)
     : base.settings.mushafFont;
@@ -155,11 +173,11 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
       ...defaultBookmarks(),
       ...(parsed.bookmarks && typeof parsed.bookmarks === 'object' ? parsed.bookmarks : {}),
     },
-    highlights:
-      parsed.highlights && typeof parsed.highlights === 'object' ? { ...parsed.highlights } : {},
+    highlights: parsed.highlights && typeof parsed.highlights === 'object' ? { ...parsed.highlights } : {},
     recentPages: Array.isArray(parsed.recentPages)
       ? parsed.recentPages.filter((n) => typeof n === 'number' && n >= 1 && n <= TOTAL_PAGES).slice(0, 10)
       : [],
+    tasmeeSessions: Array.isArray(parsed.tasmeeSessions) ? parsed.tasmeeSessions.slice(0, 30) : [],
     khatmaCount: typeof parsed.khatmaCount === 'number' && parsed.khatmaCount >= 0 ? parsed.khatmaCount : 0,
     bestStreak: typeof parsed.bestStreak === 'number' && parsed.bestStreak >= 0 ? parsed.bestStreak : 0,
     dailyMinutes:
@@ -196,7 +214,7 @@ export function exportBackupJson(state: AppState): string {
   return JSON.stringify(
     {
       app: 'wird-quran',
-      version: 3,
+      version: 4,
       exportedAt: new Date().toISOString(),
       data: state,
       qiyam: loadQiyamPosition(),
@@ -286,7 +304,6 @@ export function totalReadingMinutes(state: AppState): number {
   return Object.values(state.dailyMinutes).reduce((sum, m) => sum + (Number.isFinite(m) ? m : 0), 0);
 }
 
-/** تقدير الحسنات بناءً على متوسط حروف صفحة مصحف المدينة (~٥٣٥ حرفًا × ١٠ حسنات) */
 export function estimatedHasanat(state: AppState): number {
   const totalPagesRead = state.readPages.length + state.khatmaCount * TOTAL_PAGES;
   return totalPagesRead * 5350;
