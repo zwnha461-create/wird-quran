@@ -178,10 +178,12 @@ export default function FreeRecitation({ stageRef, onActiveChange }: Props) {
         const reason = (err as { reason?: string })?.reason;
         setMicError(MIC_HELP[reason && reason in MIC_HELP ? reason : 'unavailable']);
         setView('mic-error');
+        onActiveChange(false);
         return;
       }
       if (runRef.current !== run) {
         await mic.stop().catch(() => undefined);
+        session.dispose();
         return;
       }
       takeRef.current = { session, mic };
@@ -197,6 +199,7 @@ export default function FreeRecitation({ stageRef, onActiveChange }: Props) {
       }
       setLoadError(tilawaErrorMessage(err));
       setView('load-error');
+      onActiveChange(false);
     } finally {
       startingRef.current = false;
     }
