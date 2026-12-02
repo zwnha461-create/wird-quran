@@ -424,7 +424,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
 
             <div className="recite-preview">
               {versesLoading && <div className="shimmer-block">جارٍ تحميل نص المقطع…</div>}
-              {!versesLoading && verses.length > 0 && renderMushafStage(blindMode)}
+              {!versesLoading && verses.length > 0 && renderMushafStage(false)}
               {!versesLoading && verses.length === 0 && (
                 <p className="hint danger">تعذّر تحميل نص المقطع — تحقق من الاتصال.</p>
               )}
@@ -436,10 +436,10 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
               <button
                 type="button"
                 className="btn btn-primary big full"
-                disabled={versesLoading || verses.length === 0}
+                disabled={versesLoading || verses.length === 0 || freeActive}
                 onClick={start}
               >
-                <IconMic size={19} /> ابدأ التسميع الصوتي الآن
+                <IconMic size={19} /> {freeActive ? 'أوقف التلاوة الحرة أولًا' : 'ابدأ التسميع الصوتي الآن'}
               </button>
             </div>
             <p className="hint small footnote">
@@ -561,6 +561,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
                 onClick={() => {
                   setMarks(new Map());
                   setLiveMistakes([]);
+                  setSuspected([]);
                   setCurrent(null);
                   setSummary([]);
                   setPhase('setup');
