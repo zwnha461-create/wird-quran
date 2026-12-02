@@ -73,6 +73,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
   const [current, setCurrent] = useState<{ ayah: number; idx: number } | null>(null);
   const [marks, setMarks] = useState<Map<string, string>>(new Map());
   const [liveMistakes, setLiveMistakes] = useState<CheckerEvent[]>([]);
+  const [suspected, setSuspected] = useState<CheckerEvent[]>([]);
   const [summary, setSummary] = useState<CheckerEvent[]>([]);
   const [level, setLevel] = useState(0);
   const [freeActive, setFreeActive] = useState(false);
@@ -140,6 +141,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
     setError(null);
     setMarks(new Map());
     setLiveMistakes([]);
+    setSuspected([]);
     setCurrent(null);
     setSummary([]);
     setLoadInfo({ stage: 'model', fraction: 0 });
@@ -166,7 +168,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
       sessionRef.current?.dispose();
       const session = tilawa.startMemorization(
         { surah, fromAyah, toAyah },
-        { confirm: { after: 'next-word' } }
+        { confirm: { after: 'next-word' }, minConfidence: 0.35 }
       );
       sessionRef.current = session;
       unsubRef.current = session.subscribe((e) => {
@@ -178,16 +180,24 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
             stageRef.current?.lockTo(ref.surah, ref.ayah);
             stageRef.current?.follow(ref.surah, ref.ayah, idx);
           }
-        } else if (e.type === 'checker' && e.state === 'confirmed') {
+        } else if (e.type === 'checker') {
           const loc = e.location;
           const idx = displayIndex(loc.surah, loc.ayah, loc.word);
-          stageRef.current?.mark(loc.surah, loc.ayah, idx, true);
-          setMarks((prev) => {
-            const next = new Map(prev);
-            next.set(`${loc.ayah}:${idx}`, e.errorClass);
-            return next;
-          });
-          setLiveMistakes((prev) => (prev.some((m) => m.id === e.id) ? prev : [...prev, e]));
+          if (e.state === 'confirmed') {
+            stageRef.current?.mark(loc.surah, loc.ayah, idx, true);
+            setMarks((prev) => {
+              const next = new Map(prev);
+              next.set(`${loc.ayah}:${idx}`, e.errorClass);
+              return next;
+            });
+            setLiveMistakes((prev) => (prev.some((m) => m.id === e.id) ? prev : [...prev, e]));
+            setSuspected((prev) => prev.filter((m) => m.id !== e.id));
+          } else if (e.state === 'suspected') {
+            setSuspected((prev) => (prev.some((m) => m.id === e.id) ? prev : [...prev, e]));
+          } else {
+            // resolved: صحّح نفسه — uncertain: ثقة ضعيفة — يُسحب التنبيه المحتمل في الحالتين
+            setSuspected((prev) => prev.filter((m) => m.id !== e.id));
+          }
         }
       });
 
@@ -267,12 +277,21 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
                 current &&
                 (v.verse_number < current.ayah ||
                   (v.verse_number === current.ayah && i < current.idx));
-              const isHidden = interactive && blindMode && !passed && !isCurrent && !mark;
+              const isSusp =
+                interactive &&
+                !mark &&
+                suspected.some(
+                  (m) =>
+                    m.location.ayah === v.verse_number &&
+                    displayIndex(surah, m.location.ayah, m.location.word) === i
+                );
+              const isHidden = interactive && blindMode && !passed && !isCurrent && !mark && !isSusp;
               const cls = [
                 'rec-word',
                 passed ? 'passed' : '',
                 isCurrent ? 'current' : '',
                 isHidden ? 'rec-hidden' : '',
+                isSusp ? 'rec-suspected' : '',
                 mark ? `rec-err rec-err-${mark}` : '',
               ]
                 .filter(Boolean)
@@ -464,6 +483,17 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
             </div>
 
             <div className="page-card mushaf-frame tasmee-stage">{renderMushafStage(true)}</div>
+
+            {suspected.length > 0 && (
+              <div className="rec-susp-list" role="status">
+                {suspected.map((m) => (
+                  <span key={m.id} className="rec-susp-chip">
+                    تنبيه محتمل: {ERROR_CLASS_LABELS[m.errorClass] ?? m.errorClass}
+                    {wordTextFor(m) ? ` «${wordTextFor(m)}»` : ''} — واصل وسيتأكد
+                  </span>
+                ))}
+              </div>
+            )}
 
             <div className="recite-legend">
               <span className="rec-err rec-err-wrong_word">كلمة خاطئة</span>
