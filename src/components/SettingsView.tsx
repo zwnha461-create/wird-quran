@@ -27,17 +27,17 @@ interface Props {
 }
 
 const THEMES: { id: ThemeName; label: string; bg: string; accent: string }[] = [
-  { id: 'light', label: 'حرير أندلسي', bg: '#f7f5f0', accent: '#16365c' },
-  { id: 'sepia', label: 'مخطوطة قرطبة', bg: '#efe7d8', accent: '#8a611c' },
-  { id: 'dark', label: 'ليلة الياقوت', bg: '#0c131f', accent: '#5b9bf0' },
-  { id: 'oled', label: 'قيام صامت OLED', bg: '#05070b', accent: '#6ba8ff' },
+  { id: 'light', label: 'سكون النهار', bg: '#faf8f4', accent: '#1f4e46' },
+  { id: 'sepia', label: 'ورق المصحف', bg: '#f3ecde', accent: '#7a5628' },
+  { id: 'dark', label: 'ليل هادئ', bg: '#111615', accent: '#52b79e' },
+  { id: 'oled', label: 'قيام صامت OLED', bg: '#050707', accent: '#5cc4a9' },
 ];
 
 const ACCENTS: { id: AccentName; label: string; color: string }[] = [
-  { id: 'sapphire', label: 'ياقوت ملكي', color: '#16365c' },
-  { id: 'emerald', label: 'زمرد المدينة', color: '#0f5132' },
-  { id: 'amber', label: 'عنبر ذهبي', color: '#9a6d16' },
-  { id: 'plum', label: 'عقيق أرجواني', color: '#6b2149' },
+  { id: 'cedar', label: 'سرو هادئ', color: '#1f4e46' },
+  { id: 'sapphire', label: 'ياقوت ملكي', color: '#1c3d63' },
+  { id: 'amber', label: 'برونز دافئ', color: '#966b28' },
+  { id: 'plum', label: 'عقيق هادئ', color: '#6d2b4c' },
 ];
 
 export default function SettingsView({ state, onChange, onImport, onResetAll, onNotify }: Props) {
