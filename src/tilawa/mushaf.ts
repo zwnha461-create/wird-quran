@@ -50,6 +50,8 @@ export interface Mushaf {
   onUser: (() => void) | null;
   /** A take is under way: on a wide stage the camera comes in on the page being read and follows its lines. */
   reading(on: boolean): void;
+  /** Releases WebGL context, Worker, observers, RAF, and DOM nodes. */
+  destroy(): void;
 }
 
 const PAGES = 604;
@@ -530,14 +532,16 @@ export async function createMushaf(stage: HTMLElement): Promise<Mushaf> {
     wake();
   }
   let resizeTimer = 0;
-  new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(layout, 50); }).observe(root);
+  const ro = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(layout, 50); });
+  ro.observe(root);
   let visible = true;
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; wake(); }).observe(root);
 
   // ------------------------------------------------------------------------------------------- Frames
   let raf = 0, last = performance.now();
   const buffers: Float32Array[] = [];
-  function wake() { if (!raf && visible) raf = requestAnimationFrame(frame); }
+  let destroyed = false;
+  function wake() { if (!destroyed && !raf && visible) raf = requestAnimationFrame(frame); }
 
   function frame(t: number) {
     raf = 0;
@@ -718,6 +722,24 @@ export async function createMushaf(stage: HTMLElement): Promise<Mushaf> {
     onTurn: null,
     onUser: null,
     reading(on) { readingOn = on; wake(); },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      clearTimeout(resizeTimer);
+      ro.disconnect();
+      worker?.terminate();
+      worker = null;
+      asked.clear();
+      arts.clear();
+      try {
+        const ctx = (canvas.getContext("webgl2") ?? canvas.getContext("webgl")) as WebGLRenderingContext | null;
+        ctx?.getExtension("WEBGL_lose_context")?.loseContext();
+      } catch {
+        // ignore
+      }
+      root.remove();
+    },
   };
 
   edges();
