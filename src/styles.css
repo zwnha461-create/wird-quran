@@ -3036,3 +3036,35 @@ button {
 .tsm-tech dt { font-weight: 700; min-width: 90px; }
 .tsm-tech dd { margin: 0; opacity: 0.85; }
 .tsm-scope { opacity: 0.75; margin: 0; }
+
+/* قسم التسميع — تضمين تطبيق Tilawa الأصلي */
+.tsm-embed-wrap { display: flex; flex-direction: column; gap: 10px; }
+.tsm-embed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tsm-embed-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+.tsm-embed-open {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  opacity: 0.85;
+}
+.tsm-embed-loading { margin: 0; opacity: 0.7; }
+.tsm-embed {
+  width: 100%;
+  height: calc(100dvh - 215px);
+  min-height: 560px;
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+}
