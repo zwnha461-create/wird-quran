@@ -98,7 +98,7 @@ export default function Reader({
   const [zenMode, setZenMode] = useState(false);
   const [autoScrollSpeed, setAutoScrollSpeed] = useState<0 | 1 | 2 | 3>(0);
   const [isDesktopSpreadCapable, setIsDesktopSpreadCapable] = useState(
-    () => typeof window !== 'undefined' && window.innerWidth >= 1024
+    () => typeof window !== 'undefined' && window.innerWidth >= 700
   );
   const [tafsirTarget, setTafsirTarget] = useState<{ verse: ApiVerse; surahName: string } | null>(null);
   const [shareTarget, setShareTarget] = useState<ShareableAyah | null>(null);
@@ -108,7 +108,7 @@ export default function Reader({
   );
 
   useEffect(() => {
-    const onResize = () => setIsDesktopSpreadCapable(window.innerWidth >= 1024);
+    const onResize = () => setIsDesktopSpreadCapable(window.innerWidth >= 700);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -352,17 +352,15 @@ export default function Reader({
                 </span>
               </button>
 
-              {isDesktopSpreadCapable && (
-                <button
-                  type="button"
-                  className={spreadView ? 'tool-btn active-toggle' : 'tool-btn'}
-                  onClick={onToggleSpread}
-                  title="عرض صفحتين متقابلتين كالمصحف الورقي"
-                >
-                  <IconColumns size={15} />
-                  <span className="hide-xs">صفحتان</span>
-                </button>
-              )}
+              <button
+                type="button"
+                className={spreadView ? 'tool-btn active-toggle' : 'tool-btn'}
+                onClick={onToggleSpread}
+                title="عرض صفحتين متقابلتين كالمصحف الورقي"
+              >
+                <IconColumns size={15} />
+                <span className="hide-xs">صفحتان</span>
+              </button>
 
               <button type="button" className="tool-btn" onClick={() => onFont(-0.1)} aria-label="تصغير الخط">
                 أ−
@@ -434,6 +432,12 @@ export default function Reader({
             </div>
           </div>
         </>
+      )}
+
+      {spreadView && !useTwoPageSpread && !isDesktopSpreadCapable && safeIdx + 1 < pages.length && (
+        <p className="hint small" style={{ textAlign: 'center', margin: '4px 0 10px' }}>
+          وضع الصفحتين مفعّل — أدر جهازك أفقيًا لتظهر الصفحتان جنبًا لجنب.
+        </p>
       )}
 
       <div className={useTwoPageSpread ? 'mushaf-spread' : 'mushaf-single'}>
