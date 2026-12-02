@@ -33,6 +33,7 @@ import {
   IconSparkles,
   IconStop,
 } from './Icons';
+import TilawaStage, { type TilawaStageHandle } from './TilawaStage';
 
 interface Props {
   reciterId: string;
@@ -74,6 +75,8 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
   const [summary, setSummary] = useState<CheckerEvent[]>([]);
   const [level, setLevel] = useState(0);
 
+  const stageRef = useRef<TilawaStageHandle | null>(null);
+  const stageProgressRef = useRef({ model: 0, reference: 0, warmup: 0 });
   const sessionRef = useRef<TilawaSession | null>(null);
   const micRef = useRef<Microphone | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
@@ -140,9 +143,13 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
     setLoadInfo({ stage: 'model', fraction: 0 });
     setPhase('loading');
     try {
-      const tilawa = await getTilawa((p) =>
-        setLoadInfo({ stage: p.stage, fraction: p.fraction })
-      );
+      stageProgressRef.current = { model: 0, reference: 0, warmup: 0 };
+      const tilawa = await getTilawa((p) => {
+        setLoadInfo({ stage: p.stage, fraction: p.fraction });
+        const d = stageProgressRef.current;
+        d[p.stage] = p.fraction;
+        stageRef.current?.progress(d.model * 0.75 + d.reference * 0.2 + d.warmup * 0.05);
+      });
       if (!aliveRef.current) {
         prepared.release();
         return;
@@ -164,14 +171,14 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
         if (e.type === 'position' && e.state === 'locked') {
           const ref = e.expected ?? e.observed[0]?.word;
           if (ref && ref.surah === surah) {
-            setCurrent({
-              ayah: ref.ayah,
-              idx: displayIndex(ref.surah, ref.ayah, ref.word),
-            });
+            const idx = displayIndex(ref.surah, ref.ayah, ref.word);
+            setCurrent({ ayah: ref.ayah, idx });
+            stageRef.current?.follow(ref.surah, ref.ayah, idx);
           }
         } else if (e.type === 'checker' && e.state === 'confirmed') {
           const loc = e.location;
           const idx = displayIndex(loc.surah, loc.ayah, loc.word);
+          stageRef.current?.mark(loc.surah, loc.ayah, idx, true);
           setMarks((prev) => {
             const next = new Map(prev);
             next.set(`${loc.ayah}:${idx}`, e.errorClass);
@@ -190,6 +197,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
         return;
       }
       micRef.current = mic;
+      stageRef.current?.beginSession(surah, fromAyah);
       setPhase('reciting');
     } catch (e) {
       try {
@@ -218,6 +226,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
     s?.dispose();
     sessionRef.current = null;
 
+    stageRef.current?.endSession();
     setSummary(finalMistakes);
     setPhase('done');
     onSaveSession({
@@ -298,6 +307,8 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
             <IconSparkles size={14} /> ذكاء اصطناعي محلي
           </span>
         </div>
+
+        <TilawaStage ref={stageRef} exampleActive={phase === 'setup'} />
 
         {phase === 'setup' && (
           <>
