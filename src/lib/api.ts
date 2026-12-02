@@ -49,6 +49,7 @@ export const WORD_AUDIO_BASE = 'https://audio.qurancdn.com/';
 
 const pageCache = new Map<number, PageData>();
 const tafsirCache = new Map<string, { source: string; text: string }>();
+const chapterVersesCache = new Map<number, ApiVerse[]>();
 let chaptersCache: ChapterInfo[] | null = null;
 
 function normalizeForCompare(s: string): string {
@@ -66,7 +67,6 @@ function verseWordsMatch(verse: ApiVerse): boolean {
   return normalizeForCompare(joined) === normalizeForCompare(verse.text_uthmani);
 }
 
-/** جلب صفحة المصحف مع تخزين تلقائي في الذاكرة و IndexedDB للعمل أوفلاين */
 export async function fetchPage(page: number): Promise<PageData> {
   const mem = pageCache.get(page);
   if (mem) return mem;
@@ -103,7 +103,6 @@ export async function fetchPage(page: number): Promise<PageData> {
   }
 }
 
-/** تحميل نطاق صفحات وحفظها في IndexedDB للقراءة بدون إنترنت */
 export async function downloadPageRangeOffline(
   startPage: number,
   endPage: number,
@@ -161,7 +160,6 @@ export async function fetchVersePage(chapterId: number, verseNumber: number): Pr
   return json.verse.page_number;
 }
 
-/** جلب التفسير أو الترجمة من ٥ مصادر موثوقة مع تخزين محلي أوفلاين */
 export async function fetchTafsir(
   verseKey: string,
   sourceId: TafsirSourceId = 'muyassar'
@@ -229,34 +227,37 @@ async function fetchQuranComTafsir(
   }
 }
 
-/** جلب آيات نطاق داخل سورة واحدة (لجلسات التسميع والمتابعة) */
+/** جلب آيات نطاق داخل سورة واحدة مع تخزين مؤقت للسورة بالكامل لتفادي تكرار الطلبات */
 export async function fetchVerseRange(
   chapterId: number,
   fromAyah: number,
-  toAyah: number
+  toAyah: number,
+  signal?: AbortSignal
 ): Promise<ApiVerse[]> {
-  const out: ApiVerse[] = [];
-  let page = 1;
-  for (;;) {
-    const url =
-      `${API_BASE}/verses/by_chapter/${chapterId}?words=true&per_page=300&page=${page}` +
-      `&word_fields=text_uthmani,location,audio_url` +
-      `&fields=text_uthmani,chapter_id,verse_key`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = (await res.json()) as {
-      verses: ApiVerse[];
-      pagination?: { total_pages?: number };
-    };
-    for (const v of json.verses || []) {
-      if (v.verse_number >= fromAyah && v.verse_number <= toAyah) out.push(v);
+  let all = chapterVersesCache.get(chapterId);
+  if (!all) {
+    const collected: ApiVerse[] = [];
+    let page = 1;
+    for (;;) {
+      const url =
+        `${API_BASE}/verses/by_chapter/${chapterId}?words=true&per_page=300&page=${page}` +
+        `&word_fields=text_uthmani,location,audio_url` +
+        `&fields=text_uthmani,chapter_id,verse_key`;
+      const res = await fetch(url, { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as {
+        verses: ApiVerse[];
+        pagination?: { total_pages?: number };
+      };
+      collected.push(...(json.verses || []));
+      const totalPages = json.pagination?.total_pages ?? 1;
+      if (page >= totalPages) break;
+      page++;
     }
-    const totalPages = json.pagination?.total_pages ?? 1;
-    if (page >= totalPages) break;
-    if (out.length > 0 && out[out.length - 1].verse_number >= toAyah) break;
-    page++;
+    all = collected.sort((a, b) => a.verse_number - b.verse_number);
+    chapterVersesCache.set(chapterId, all);
   }
-  return out.sort((a, b) => a.verse_number - b.verse_number);
+  return all.filter((v) => v.verse_number >= fromAyah && v.verse_number <= toAyah);
 }
 
 export interface SearchHit {
