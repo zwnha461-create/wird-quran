@@ -39,3 +39,28 @@ test('سلامة بنية المسرح ثلاثي الأبعاد ووجود دا
   assert.ok(mushafTs.includes('destroy()'), 'mushaf.ts must implement destroy()');
   assert.ok(stageTsx.includes('destroy()'), 'TilawaStage.tsx must invoke destroy() on cleanup');
 });
+
+test('الأيقونات المذكورة في manifest موجودة فعليًا، وفيها أيقونة maskable', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/manifest.webmanifest'), 'utf8'));
+  for (const icon of manifest.icons) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'public', icon.src)), `missing icon ${icon.src}`);
+  }
+  assert.ok(manifest.icons.some((i) => i.purpose === 'maskable' && i.type === 'image/png'));
+});
+
+test('index.html يربط apple-touch-icon الموجودة، و service worker يملك كاشًا محدود الحجم', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('apple-touch-icon.png'));
+  assert.ok(fs.existsSync(path.join(ROOT, 'public/apple-touch-icon.png')));
+  const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+  assert.ok(sw.includes('MAX_RUNTIME_ENTRIES'));
+});
+
+test('جميع القراء لهم مجلد EveryAyah ومعرّفات فريدة', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src/lib/quranMeta.ts'), 'utf8');
+  const ids = [...src.matchAll(/\{ id: '([a-z_]+)', name:/g)].map((m) => m[1]);
+  const folders = [...src.matchAll(/everyAyahFolder: '([^']+)'/g)].map((m) => m[1]);
+  assert.equal(ids.length, 18);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(folders.length, ids.length);
+});
