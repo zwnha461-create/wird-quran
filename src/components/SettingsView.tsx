@@ -1,15 +1,22 @@
-import { useRef } from 'react';
-import { KHATMA_PLANS, RECITERS } from '../lib/quranMeta';
+import { useEffect, useRef, useState } from 'react';
+import { BRAND } from '../config/brand';
+import { downloadPageRangeOffline } from '../lib/api';
+import { idbClearAll, idbCountCachedPages } from '../lib/offlineDb';
+import { JUZ_RANGES, KHATMA_PLANS, RECITERS } from '../lib/quranMeta';
 import {
+  TOTAL_PAGES,
   exportBackupJson,
   importBackupJson,
   toArabicDigits,
+  type AccentName,
   type AppState,
+  type LineHeightMode,
+  type MushafFont,
   type QiyamPosition,
   type Settings,
   type ThemeName,
 } from '../lib/store';
-import { IconDownload, IconUpload } from './Icons';
+import { IconDownload, IconUpload, IconWifiOff } from './Icons';
 
 interface Props {
   state: AppState;
@@ -20,15 +27,51 @@ interface Props {
 }
 
 const THEMES: { id: ThemeName; label: string; bg: string; accent: string }[] = [
-  { id: 'light', label: 'نهاري فاخر', bg: '#faf7f0', accent: '#0f5132' },
-  { id: 'sepia', label: 'ورقي كلاسيكي', bg: '#f4ead2', accent: '#8c6919' },
-  { id: 'dark', label: 'قيام ليلي', bg: '#151b18', accent: '#4bc68c' },
-  { id: 'oled', label: 'أسود خالص', bg: '#070908', accent: '#52d699' },
+  { id: 'light', label: 'نهاري عاجي', bg: '#faf7f0', accent: '#0f5132' },
+  { id: 'sepia', label: 'ورقي دافئ', bg: '#f4ead2', accent: '#8c6919' },
+  { id: 'dark', label: 'قيام ليلي', bg: '#151b18', accent: '#38b27a' },
+  { id: 'oled', label: 'أسود OLED', bg: '#070908', accent: '#45c78b' },
+];
+
+const ACCENTS: { id: AccentName; label: string; color: string }[] = [
+  { id: 'emerald', label: 'زمرد المدينة', color: '#0f5132' },
+  { id: 'navy', label: 'كحلي ملكي', color: '#1b3b6f' },
+  { id: 'gold', label: 'ذهبي أندلسي', color: '#9c7316' },
+  { id: 'burgundy', label: 'عنّابي', color: '#7f1d3a' },
 ];
 
 export default function SettingsView({ state, onChange, onImport, onResetAll, onNotify }: Props) {
   const { settings } = state;
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [cachedCount, setCachedCount] = useState(0);
+  const [offlineJuz, setOfflineJuz] = useState(30);
+  const [downloading, setDownloading] = useState<{ done: number; total: number } | null>(null);
+
+  const refreshCached = () => {
+    void idbCountCachedPages().then(setCachedCount);
+  };
+
+  useEffect(() => {
+    refreshCached();
+  }, []);
+
+  const handleDownloadJuz = async () => {
+    const range = JUZ_RANGES.find((r) => r.juz === offlineJuz);
+    if (!range || downloading) return;
+    setDownloading({ done: 0, total: range.endPage - range.startPage + 1 });
+    await downloadPageRangeOffline(range.startPage, range.endPage, (done, total) => {
+      setDownloading({ done, total });
+    });
+    setDownloading(null);
+    refreshCached();
+    onNotify(`تم حفظ الجزء ${toArabicDigits(range.juz)} للقراءة بدون إنترنت`);
+  };
+
+  const handleClearOffline = async () => {
+    await idbClearAll();
+    refreshCached();
+    onNotify('تم تفريغ ذاكرة الصفحات المحفوظة');
+  };
 
   const handleExport = () => {
     const json = exportBackupJson(state);
@@ -124,7 +167,7 @@ export default function SettingsView({ state, onChange, onImport, onResetAll, on
       </section>
 
       <section className="card settings">
-        <h3>المظهر والقراءة والتلاوة</h3>
+        <h3>المظهر والخطوط والتلاوة</h3>
 
         <div className="setting-block">
           <strong>السمة اللونية</strong>
@@ -145,9 +188,26 @@ export default function SettingsView({ state, onChange, onImport, onResetAll, on
           </div>
         </div>
 
+        <div className="setting-block">
+          <strong>لون الهوية والتمييز</strong>
+          <div className="accent-swatches">
+            {ACCENTS.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={settings.accent === a.id ? 'accent-pill active' : 'accent-pill'}
+                onClick={() => onChange({ accent: a.id })}
+              >
+                <span className="swatch-dot" style={{ background: a.color }} />
+                <span>{a.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         <label className="setting-row">
           <div>
-            <strong>القارئ الافتراضي</strong>
+            <strong>القارئ الافتراضي ({toArabicDigits(RECITERS.length)} قارئًا)</strong>
             <div className="hint small">يُستخدم في تلاوة الآيات والورد ومصحف القيام</div>
           </div>
           <select value={settings.reciterId} onChange={(e) => onChange({ reciterId: e.target.value })}>
@@ -159,22 +219,81 @@ export default function SettingsView({ state, onChange, onImport, onResetAll, on
           </select>
         </label>
 
-        <label className="setting-row">
+        <div className="setting-row">
           <div>
-            <strong>عرض صفحة المصحف</strong>
-            <div className="hint small">تلقائي أو تثبيت عرض الجوال / الشاشات الواسعة</div>
+            <strong>خط المصحف</strong>
+            <div className="hint small">اختر بين الخط العثماني الكلاسيكي أو شهرزاد الواضح</div>
           </div>
-          <select
-            value={settings.readingMode ?? 'auto'}
-            onChange={(e) =>
-              onChange({ readingMode: e.target.value === 'auto' ? null : (e.target.value as 'phone' | 'ipad') })
-            }
+          <div className="segmented">
+            <button
+              type="button"
+              className={settings.mushafFont === 'amiri' ? 'seg-btn active' : 'seg-btn'}
+              onClick={() => onChange({ mushafFont: 'amiri' as MushafFont })}
+            >
+              Amiri Quran
+            </button>
+            <button
+              type="button"
+              className={settings.mushafFont === 'scheherazade' ? 'seg-btn active' : 'seg-btn'}
+              onClick={() => onChange({ mushafFont: 'scheherazade' as MushafFont })}
+            >
+              Scheherazade
+            </button>
+          </div>
+        </div>
+
+        <div className="setting-row">
+          <div>
+            <strong>تباعد الأسطر</strong>
+            <div className="hint small">اضبط المسافة بين السطور لراحة العين</div>
+          </div>
+          <div className="segmented">
+            {(
+              [
+                { id: 'compact', label: 'مضغوط' },
+                { id: 'normal', label: 'متوازن' },
+                { id: 'relaxed', label: 'واسع' },
+              ] as { id: LineHeightMode; label: string }[]
+            ).map((lh) => (
+              <button
+                key={lh.id}
+                type="button"
+                className={settings.lineHeight === lh.id ? 'seg-btn active' : 'seg-btn'}
+                onClick={() => onChange({ lineHeight: lh.id })}
+              >
+                {lh.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="setting-row">
+          <div>
+            <strong>عرض صفحتين متقابلتين (آيباد وكمبيوتر)</strong>
+            <div className="hint small">يعرض صفحتين كالمصحف الورقي المفتوح على الشاشات الواسعة</div>
+          </div>
+          <button
+            type="button"
+            className={settings.spreadView ? 'btn btn-primary sm' : 'btn btn-ghost sm'}
+            onClick={() => onChange({ spreadView: !settings.spreadView })}
           >
-            <option value="auto">تلقائي حسب الشاشة</option>
-            <option value="phone">جوال (ضيّق مريح)</option>
-            <option value="ipad">آيباد / سطح مكتب (واسع)</option>
-          </select>
-        </label>
+            {settings.spreadView ? 'مفعّل' : 'صفحة واحدة'}
+          </button>
+        </div>
+
+        <div className="setting-row">
+          <div>
+            <strong>تلوين أحكام التجويد افتراضيًا</strong>
+            <div className="hint small">يُلوّن الغنة والإخفاء والقلقلة والمدود بألوان مريحة للعين</div>
+          </div>
+          <button
+            type="button"
+            className={settings.tajweed ? 'btn btn-primary sm' : 'btn btn-ghost sm'}
+            onClick={() => onChange({ tajweed: !settings.tajweed })}
+          >
+            {settings.tajweed ? 'مفعّل' : 'متوقف'}
+          </button>
+        </div>
 
         <div className="setting-row">
           <div>
@@ -200,15 +319,62 @@ export default function SettingsView({ state, onChange, onImport, onResetAll, on
           </span>
         </div>
 
-        <div className="font-preview-box">
-          بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ ﴿١﴾
+        <div className="font-preview-box">بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ ﴿١﴾</div>
+      </section>
+
+      <section className="card settings">
+        <div className="section-head">
+          <div className="title-with-icon">
+            <span className="pill-icon">
+              <IconWifiOff size={18} />
+            </span>
+            <div>
+              <h3>القراءة بدون إنترنت (Offline)</h3>
+              <p className="hint small">
+                المحفوظ حاليًا على جهازك: <strong>{toArabicDigits(cachedCount)}</strong> من{' '}
+                {toArabicDigits(TOTAL_PAGES)} صفحة (يُحفظ كل ما تقرؤه تلقائيًا أيضًا).
+              </p>
+            </div>
+          </div>
         </div>
+
+        <div className="qiyam-row">
+          <label className="grow">
+            اختر جزءًا لتحميله وحفظه بدون إنترنت
+            <select value={offlineJuz} onChange={(e) => setOfflineJuz(Number(e.target.value))}>
+              {JUZ_RANGES.map((r) => (
+                <option key={r.juz} value={r.juz}>
+                  الجزء {toArabicDigits(r.juz)} — {r.name} ({toArabicDigits(r.endPage - r.startPage + 1)} صفحة)
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!!downloading}
+            onClick={() => void handleDownloadJuz()}
+          >
+            <IconDownload size={16} />
+            {downloading
+              ? `جارٍ الحفظ (${toArabicDigits(downloading.done)}/${toArabicDigits(downloading.total)})…`
+              : 'تحميل الجزء أوفلاين'}
+          </button>
+        </div>
+
+        {cachedCount > 0 && (
+          <div className="row">
+            <button type="button" className="btn btn-ghost sm" onClick={() => void handleClearOffline()}>
+              تفريغ ذاكرة الأوفلاين
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="card settings">
         <h3>النسخ الاحتياطي والبيانات</h3>
         <p className="hint small">
-          كل بياناتك محفوظة محليًا على جهازك بخصوصية تامة — يمكنك تصدير نسخة احتياطية لنقل تقدّمك إلى جهاز آخر.
+          كل بياناتك محفوظة محليًا بخصوصية تامة — يمكنك تصدير نسخة احتياطية لنقل تقدّمك إلى جهاز آخر.
         </p>
         <div className="row">
           <button type="button" className="btn btn-primary" onClick={handleExport}>
@@ -239,6 +405,10 @@ export default function SettingsView({ state, onChange, onImport, onResetAll, on
             تصفير البيانات
           </button>
         </div>
+
+        <p className="hint small" style={{ textAlign: 'center', marginTop: 12 }}>
+          {BRAND.name} — الإصدار {toArabicDigits(BRAND.version)}
+        </p>
       </section>
     </div>
   );

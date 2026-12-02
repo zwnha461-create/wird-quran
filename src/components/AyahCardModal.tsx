@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BRAND } from '../config/brand';
 import { toArabicDigits } from '../lib/store';
 import { IconClose, IconCopy, IconDownload, IconShare } from './Icons';
 
@@ -15,7 +16,7 @@ interface Props {
   onNotify: (msg: string) => void;
 }
 
-type CardStyleId = 'emerald' | 'parchment' | 'obsidian';
+type CardStyleId = 'emerald' | 'parchment' | 'obsidian' | 'navy';
 
 const CARD_STYLES: Record<
   CardStyleId,
@@ -28,6 +29,14 @@ const CARD_STYLES: Record<
     text: '#faf6ec',
     accent: '#e8c76b',
     border: 'rgba(232, 199, 107, 0.45)',
+  },
+  navy: {
+    label: 'كحلي وذهبي',
+    bg1: '#0e1f3a',
+    bg2: '#1b355c',
+    text: '#f8f5ec',
+    accent: '#e6c56e',
+    border: 'rgba(230, 197, 110, 0.45)',
   },
   parchment: {
     label: 'مخطوطة ورقية',
@@ -91,14 +100,12 @@ export default function AyahCardModal({ ayah, onClose, onNotify }: Props) {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // إطار مزدوج فاخر
     ctx.strokeStyle = style.border;
     ctx.lineWidth = 4;
     ctx.strokeRect(48, 48, W - 96, H - 96);
     ctx.lineWidth = 1.5;
     ctx.strokeRect(64, 64, W - 128, H - 128);
 
-    // زخرفة هندسية خفيفة في الأعلى
     ctx.save();
     ctx.translate(W / 2, 130);
     ctx.strokeStyle = style.accent;
@@ -109,7 +116,6 @@ export default function AyahCardModal({ ayah, onClose, onNotify }: Props) {
     ctx.strokeRect(-14, -14, 28, 28);
     ctx.restore();
 
-    // نص الآية
     ctx.direction = 'rtl';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -127,7 +133,6 @@ export default function AyahCardModal({ ayah, onClose, onNotify }: Props) {
       y += lineHeight;
     }
 
-    // خط فاصل ذهبي
     ctx.strokeStyle = style.accent;
     ctx.globalAlpha = 0.55;
     ctx.lineWidth = 2;
@@ -137,16 +142,14 @@ export default function AyahCardModal({ ayah, onClose, onNotify }: Props) {
     ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // اسم السورة والآية
     ctx.font = '600 32px "IBM Plex Sans Arabic", sans-serif';
     ctx.fillStyle = style.accent;
     ctx.fillText(`سورة ${ayah.surahName} • الآية ${toArabicDigits(ayah.ayahNumber)}`, W / 2, H - 150);
 
-    // توقيع التطبيق
     ctx.font = '400 22px "IBM Plex Sans Arabic", sans-serif';
     ctx.globalAlpha = 0.65;
     ctx.fillStyle = style.text;
-    ctx.fillText('ورد القرآن', W / 2, H - 98);
+    ctx.fillText(BRAND.cardWatermark, W / 2, H - 98);
     ctx.globalAlpha = 1;
 
     const link = document.createElement('a');
@@ -174,8 +177,9 @@ export default function AyahCardModal({ ayah, onClose, onNotify }: Props) {
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="modal-card share-modal" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop sheet-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="modal-card bottom-sheet share-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-head">
           <div className="modal-title-group">
             <span className="modal-icon">
@@ -183,7 +187,7 @@ export default function AyahCardModal({ ayah, onClose, onNotify }: Props) {
             </span>
             <div>
               <h3>استوديو بطاقة الآية</h3>
-              <span className="hint small">صمّم بطاقة أنيقة جاهزة للمشاركة</span>
+              <span className="hint small">صمّم بطاقة فاخرة جاهزة للمشاركة</span>
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="إغلاق">

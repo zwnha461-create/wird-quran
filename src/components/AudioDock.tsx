@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { player, type AudioSnapshot } from '../lib/audio';
+import { PLAYBACK_SPEEDS, player, type AudioSnapshot } from '../lib/audio';
 import { getReciter } from '../lib/quranMeta';
 import { toArabicDigits } from '../lib/store';
 import { IconPause, IconPlay, IconStop, IconVolume } from './Icons';
@@ -8,8 +8,6 @@ interface Props {
   reciterId: string;
   onStop: () => void;
 }
-
-const SPEEDS = [0.75, 1, 1.25, 1.5];
 
 export default function AudioDock({ reciterId, onStop }: Props) {
   const [snap, setSnap] = useState<AudioSnapshot>(() => player.snapshot());
@@ -22,15 +20,15 @@ export default function AudioDock({ reciterId, onStop }: Props) {
   const reciter = getReciter(reciterId);
 
   const cycleSpeed = () => {
-    const idx = SPEEDS.indexOf(snap.rate);
-    const next = SPEEDS[(idx + 1) % SPEEDS.length];
+    const idx = PLAYBACK_SPEEDS.indexOf(snap.rate);
+    const next = PLAYBACK_SPEEDS[(idx + 1) % PLAYBACK_SPEEDS.length];
     player.setRate(next);
   };
 
   return (
     <div className="audio-dock" role="region" aria-label="مشغل التلاوة">
       <div className="audio-dock-info">
-        <div className={`audio-wave${snap.paused ? ' paused' : ''}`} aria-hidden="true">
+        <div className={`audio-wave${snap.paused || snap.waitingSilence ? ' paused' : ''}`} aria-hidden="true">
           <span />
           <span />
           <span />
@@ -38,7 +36,12 @@ export default function AudioDock({ reciterId, onStop }: Props) {
         <div className="audio-dock-text">
           <strong>{snap.label || (isWord ? 'نطق كلمة مفردة' : 'تلاوة قرآنية')}</strong>
           <span>
-            <IconVolume size={13} /> {isWord ? 'نطق تعليمي (Quran.com)' : reciter.name}
+            <IconVolume size={13} />{' '}
+            {snap.waitingSilence
+              ? 'فاصل صمت للترديد…'
+              : isWord
+                ? 'نطق تعليمي (Quran.com)'
+                : reciter.name}
           </span>
         </div>
       </div>
@@ -49,7 +52,7 @@ export default function AudioDock({ reciterId, onStop }: Props) {
             type="button"
             className="dock-speed"
             onClick={cycleSpeed}
-            title="تغيير سرعة التلاوة"
+            title="تغيير سرعة التلاوة (٠٫٥× إلى ٢×)"
           >
             {toArabicDigits(String(snap.rate))}×
           </button>

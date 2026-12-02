@@ -3,19 +3,29 @@ import MushafPage from './MushafPage';
 import AudioDock from './AudioDock';
 import TafsirModal from './TafsirModal';
 import AyahCardModal, { type ShareableAyah } from './AyahCardModal';
+import RecitationModal, { segmentsFromPages } from './RecitationModal';
 import { fetchPage, fetchChapters, chapterName, type PageData, type ChapterInfo, type ApiVerse } from '../lib/api';
 import { player, ayahAudioUrl } from '../lib/audio';
-import { RECITERS } from '../lib/quranMeta';
-import { toArabicDigits, type ReadingMode, type ThemeName, type Wird } from '../lib/store';
+import { RECITERS, type HighlightColor } from '../lib/quranMeta';
+import {
+  toArabicDigits,
+  type BookmarkSlotId,
+  type ReadingMode,
+  type ThemeName,
+  type Wird,
+} from '../lib/store';
 import {
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
-  IconPhone,
+  IconColumns,
+  IconMaximize,
+  IconMic,
+  IconMinimize,
   IconPlay,
+  IconScroll,
   IconShuffle,
   IconStop,
-  IconTablet,
   IconTrash,
 } from './Icons';
 
@@ -23,10 +33,14 @@ interface Props {
   wird: Wird;
   reviewMode: boolean;
   readingMode: ReadingMode;
+  spreadView: boolean;
+  tajweed: boolean;
   theme: ThemeName;
   reciterId: string;
+  highlights: Record<string, HighlightColor>;
   onReciter: (id: string) => void;
-  onToggleMode: () => void;
+  onToggleSpread: () => void;
+  onToggleTajweed: () => void;
   onTheme: (t: ThemeName) => void;
   onFont: (delta: number) => void;
   onBack: () => void;
@@ -38,6 +52,9 @@ interface Props {
   extendBlockReason?: string | null;
   onFavorite: (page: number, verse: ApiVerse) => void;
   isFavorite: (verseKey: string) => boolean;
+  onHighlight: (verseKey: string, color: HighlightColor | null) => void;
+  onSetBookmark: (slot: BookmarkSlotId, page: number, verseKey: string, surahName: string) => void;
+  onVisitPage: (page: number) => void;
   onTrackMinute: () => void;
   onNotify: (msg: string) => void;
 }
@@ -46,10 +63,14 @@ export default function Reader({
   wird,
   reviewMode,
   readingMode,
+  spreadView,
+  tajweed,
   theme,
   reciterId,
+  highlights,
   onReciter,
-  onToggleMode,
+  onToggleSpread,
+  onToggleTajweed,
   onTheme,
   onFont,
   onBack,
@@ -61,6 +82,9 @@ export default function Reader({
   extendBlockReason,
   onFavorite,
   isFavorite,
+  onHighlight,
+  onSetBookmark,
+  onVisitPage,
   onTrackMinute,
   onNotify,
 }: Props) {
@@ -71,16 +95,34 @@ export default function Reader({
   const [chapters, setChapters] = useState<ChapterInfo[]>([]);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [zenMode, setZenMode] = useState(false);
+  const [autoScrollSpeed, setAutoScrollSpeed] = useState<0 | 1 | 2 | 3>(0);
+  const [isDesktopSpreadCapable, setIsDesktopSpreadCapable] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 1024
+  );
   const [tafsirTarget, setTafsirTarget] = useState<{ verse: ApiVerse; surahName: string } | null>(null);
   const [shareTarget, setShareTarget] = useState<ShareableAyah | null>(null);
+  const [showRecite, setShowRecite] = useState(false);
   const seqRef = useRef<{ list: { chapterId: number; verseNumber: number; key: string }[]; index: number } | null>(
     null
   );
 
-  const safeIdx = Math.min(idx, Math.max(0, pages.length - 1));
-  const page = pages[safeIdx];
+  useEffect(() => {
+    const onResize = () => setIsDesktopSpreadCapable(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
-  // احتساب دقائق القراءة تلقائيًا كل ٦٠ ثانية أثناء فتح القارئ
+  const safeIdx = Math.min(idx, Math.max(0, pages.length - 1));
+  const useTwoPageSpread = spreadView && isDesktopSpreadCapable && safeIdx + 1 < pages.length;
+  const step = useTwoPageSpread ? 2 : 1;
+  const page = pages[safeIdx];
+  const secondPage = useTwoPageSpread ? pages[safeIdx + 1] : null;
+
+  useEffect(() => {
+    if (page) onVisitPage(page);
+  }, [page, onVisitPage]);
+
   useEffect(() => {
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible') onTrackMinute();
@@ -88,17 +130,30 @@ export default function Reader({
     return () => window.clearInterval(id);
   }, [onTrackMinute]);
 
-  // اختصارات لوحة المفاتيح للتنقل بين الصفحات
+  // التمرير العمودي التلقائي (Auto-Scroll)
+  useEffect(() => {
+    if (autoScrollSpeed === 0) return;
+    const pxPerTick = autoScrollSpeed === 1 ? 0.6 : autoScrollSpeed === 2 ? 1.2 : 2.1;
+    let raf = 0;
+    const tick = () => {
+      window.scrollBy(0, pxPerTick);
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [autoScrollSpeed]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (tafsirTarget || shareTarget) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (e.key === 'ArrowLeft' && safeIdx < pages.length - 1) setIdx((i) => i + 1);
-      if (e.key === 'ArrowRight' && safeIdx > 0) setIdx((i) => i - 1);
+      if (e.key === 'Escape' && zenMode) setZenMode(false);
+      if (e.key === 'ArrowLeft' && safeIdx + step < pages.length) setIdx((i) => Math.min(pages.length - 1, i + step));
+      if (e.key === 'ArrowRight' && safeIdx > 0) setIdx((i) => Math.max(0, i - step));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [safeIdx, pages.length, tafsirTarget, shareTarget]);
+  }, [safeIdx, step, pages.length, tafsirTarget, shareTarget, zenMode]);
 
   const load = useCallback(async (p: number) => {
     try {
@@ -113,9 +168,10 @@ export default function Reader({
   useEffect(() => {
     if (!page) return;
     void load(page);
-    if (pages[safeIdx + 1]) void load(pages[safeIdx + 1]);
+    if (secondPage) void load(secondPage);
+    if (pages[safeIdx + step]) void load(pages[safeIdx + step]);
     if (pages[safeIdx - 1]) void load(pages[safeIdx - 1]);
-  }, [page, safeIdx, pages, load]);
+  }, [page, secondPage, safeIdx, step, pages, load]);
 
   useEffect(() => {
     fetchChapters()
@@ -124,9 +180,7 @@ export default function Reader({
   }, []);
 
   useEffect(() => {
-    return () => {
-      player.stop();
-    };
+    return () => player.stop();
   }, []);
 
   const stopSequence = useCallback(() => {
@@ -165,9 +219,9 @@ export default function Reader({
     [reciterId, chapters]
   );
 
-  const playFromPage = useCallback(
-    (fromIndex: number) => {
-      const d = pageData[page];
+  const playFromSpecificPage = useCallback(
+    (targetPage: number, fromIndex: number) => {
+      const d = pageData[targetPage];
       if (!d) return;
       const list = d.verses.map((v) => ({
         chapterId: v.chapter_id,
@@ -176,7 +230,7 @@ export default function Reader({
       }));
       playAyahAt(list, fromIndex);
     },
-    [page, pageData, playAyahAt]
+    [pageData, playAyahAt]
   );
 
   const playWholeWird = () => {
@@ -227,118 +281,231 @@ export default function Reader({
     [chapters, copyText]
   );
 
-  const progressPct = pages.length > 0 ? Math.round(((safeIdx + 1) / pages.length) * 100) : 0;
+  const progressPct = pages.length > 0 ? Math.round(((Math.min(pages.length, safeIdx + step)) / pages.length) * 100) : 0;
+  const atEnd = safeIdx + step >= pages.length;
+  const lastVisiblePage = secondPage ?? page;
 
   return (
-    <div className={`reader ${readingMode === 'ipad' ? 'mode-wide' : 'mode-narrow'}`}>
-      <div className="reader-toolbar glass">
-        <button type="button" className="tool-btn" onClick={onBack}>
-          <IconChevronRight size={17} /> رجوع
+    <div className={`reader ${useTwoPageSpread ? 'mode-spread' : readingMode === 'ipad' ? 'mode-wide' : 'mode-narrow'}${zenMode ? ' zen-active' : ''}`}>
+      {zenMode ? (
+        <button
+          type="button"
+          className="zen-exit-pill glass"
+          onClick={() => setZenMode(false)}
+          title="الخروج من وضع الخشوع"
+        >
+          <IconMinimize size={16} /> إنهاء وضع الخشوع
         </button>
-
-        <div className="tool-group">
-          <select
-            className="tool-select"
-            value={reciterId}
-            onChange={(e) => onReciter(e.target.value)}
-            aria-label="القارئ"
-          >
-            {RECITERS.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.shortName}
-              </option>
-            ))}
-          </select>
-          <button type="button" className="tool-btn" onClick={onToggleMode} title="تبديل عرض الصفحة">
-            {readingMode === 'ipad' ? <IconPhone size={16} /> : <IconTablet size={16} />}
-            <span className="hide-xs">{readingMode === 'ipad' ? 'جوال' : 'واسع'}</span>
-          </button>
-          <button type="button" className="tool-btn" onClick={() => onFont(-0.1)} aria-label="تصغير الخط">
-            أ−
-          </button>
-          <button type="button" className="tool-btn" onClick={() => onFont(0.1)} aria-label="تكبير الخط">
-            أ+
-          </button>
-          <select
-            className="tool-select"
-            value={theme}
-            onChange={(e) => onTheme(e.target.value as ThemeName)}
-            aria-label="السمة"
-          >
-            <option value="light">نهاري</option>
-            <option value="sepia">ورقي</option>
-            <option value="dark">ليلي</option>
-            <option value="oled">أسود OLED</option>
-          </select>
-        </div>
-      </div>
-
-      <div className="reader-meta-card">
-        <div className="reader-meta-row">
-          <div>
-            <span className="badge-soft">{reviewMode ? 'مراجعة ورد سابق' : 'وردك الحالي'}</span>
-            <strong className="reader-page-counter">
-              الصفحة {toArabicDigits(safeIdx + 1)} من {toArabicDigits(pages.length)}
-            </strong>
-          </div>
-          <button type="button" className="btn btn-primary sm" onClick={playWholeWird}>
-            {playingKey ? <IconStop size={15} /> : <IconPlay size={15} />}
-            {playingKey ? 'إيقاف التلاوة' : 'تلاوة الورد كاملًا'}
-          </button>
-        </div>
-
-        <div className="reader-progress-track">
-          <div className="reader-progress-fill" style={{ width: `${progressPct}%` }} />
-        </div>
-
-        <div className="thumb-strip">
-          {pages.map((p, i) => (
-            <button
-              key={p}
-              type="button"
-              className={i === safeIdx ? 'thumb active' : i < safeIdx ? 'thumb passed' : 'thumb'}
-              onClick={() => setIdx(i)}
-            >
-              {toArabicDigits(p)}
+      ) : (
+        <>
+          <div className="reader-toolbar glass">
+            <button type="button" className="tool-btn" onClick={onBack}>
+              <IconChevronRight size={17} /> رجوع
             </button>
-          ))}
-        </div>
-      </div>
 
-      <MushafPage
-        page={page}
-        data={pageData[page] ?? null}
-        error={!!errors[page]}
-        onRetry={(p) => void load(p)}
-        chapters={chapters}
-        playingKey={playingKey}
-        setPlayingKey={setPlayingKey}
-        playAyahSequence={(_verses, fromIndex) => playFromPage(fromIndex)}
-        onFavorite={onFavorite}
-        isFavorite={isFavorite}
-        onTafsir={(verse, sName) => setTafsirTarget({ verse, surahName: sName })}
-        onShareAyah={(verse, sName) =>
-          setShareTarget({
-            verseKey: verse.verse_key,
-            surahName: sName,
-            ayahNumber: verse.verse_number,
-            text: verse.text_uthmani,
-          })
-        }
-        onCopyAyah={copyAyah}
-      />
+            <div className="tool-group">
+              <select
+                className="tool-select"
+                value={reciterId}
+                onChange={(e) => onReciter(e.target.value)}
+                aria-label="القارئ"
+              >
+                {RECITERS.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.shortName}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className={tajweed ? 'tool-btn active-toggle' : 'tool-btn'}
+                onClick={onToggleTajweed}
+                title="تلوين أحكام التجويد"
+              >
+                تجويد
+              </button>
+
+              <button
+                type="button"
+                className="tool-btn"
+                onClick={() => setShowRecite(true)}
+                title="تسميع ومتابعة حية بصوتك مع كشف أخطاء الحفظ"
+              >
+                <IconMic size={15} />
+                <span className="hide-xs">التسميع</span>
+              </button>
+
+              <button
+                type="button"
+                className={autoScrollSpeed > 0 ? 'tool-btn active-toggle' : 'tool-btn'}
+                onClick={() => setAutoScrollSpeed(((autoScrollSpeed + 1) % 4) as 0 | 1 | 2 | 3)}
+                title="التمرير التلقائي"
+              >
+                <IconScroll size={15} />
+                <span className="hide-xs">
+                  {autoScrollSpeed === 0 ? 'تمرير' : `سرعة ${toArabicDigits(autoScrollSpeed)}`}
+                </span>
+              </button>
+
+              {isDesktopSpreadCapable && (
+                <button
+                  type="button"
+                  className={spreadView ? 'tool-btn active-toggle' : 'tool-btn'}
+                  onClick={onToggleSpread}
+                  title="عرض صفحتين متقابلتين كالمصحف الورقي"
+                >
+                  <IconColumns size={15} />
+                  <span className="hide-xs">صفحتان</span>
+                </button>
+              )}
+
+              <button type="button" className="tool-btn" onClick={() => onFont(-0.1)} aria-label="تصغير الخط">
+                أ−
+              </button>
+              <button type="button" className="tool-btn" onClick={() => onFont(0.1)} aria-label="تكبير الخط">
+                أ+
+              </button>
+
+              <select
+                className="tool-select"
+                value={theme}
+                onChange={(e) => onTheme(e.target.value as ThemeName)}
+                aria-label="السمة"
+              >
+                <option value="light">نهاري</option>
+                <option value="sepia">ورقي</option>
+                <option value="dark">ليلي</option>
+                <option value="oled">أسود OLED</option>
+              </select>
+
+              <button
+                type="button"
+                className="tool-btn"
+                onClick={() => setZenMode(true)}
+                title="وضع القراءة الخاشعة (إخفاء الأشرطة)"
+              >
+                <IconMaximize size={15} />
+              </button>
+            </div>
+          </div>
+
+          <div className="reader-meta-card">
+            <div className="reader-meta-row">
+              <div>
+                <span className="badge-soft">{reviewMode ? 'مراجعة ورد سابق' : 'وردك الحالي'}</span>
+                <strong className="reader-page-counter">
+                  {secondPage
+                    ? `الصفحتان ${toArabicDigits(safeIdx + 1)}–${toArabicDigits(safeIdx + 2)} من ${toArabicDigits(pages.length)}`
+                    : `الصفحة ${toArabicDigits(safeIdx + 1)} من ${toArabicDigits(pages.length)}`}
+                </strong>
+              </div>
+              <button type="button" className="btn btn-primary sm" onClick={playWholeWird}>
+                {playingKey ? <IconStop size={15} /> : <IconPlay size={15} />}
+                {playingKey ? 'إيقاف التلاوة' : 'تلاوة الورد كاملًا'}
+              </button>
+            </div>
+
+            <div className="reader-progress-track">
+              <div className="reader-progress-fill" style={{ width: `${progressPct}%` }} />
+            </div>
+
+            <div className="thumb-strip">
+              {pages.map((p, i) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={
+                    i === safeIdx || (secondPage && i === safeIdx + 1)
+                      ? 'thumb active'
+                      : i < safeIdx
+                        ? 'thumb passed'
+                        : 'thumb'
+                  }
+                  onClick={() => setIdx(i)}
+                >
+                  {toArabicDigits(p)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      <div className={useTwoPageSpread ? 'mushaf-spread' : 'mushaf-single'}>
+        <MushafPage
+          page={page}
+          data={pageData[page] ?? null}
+          error={!!errors[page]}
+          onRetry={(p) => void load(p)}
+          chapters={chapters}
+          playingKey={playingKey}
+          setPlayingKey={setPlayingKey}
+          playAyahSequence={(_verses, fromIndex) => playFromSpecificPage(page, fromIndex)}
+          onFavorite={onFavorite}
+          isFavorite={isFavorite}
+          highlights={highlights}
+          onHighlight={onHighlight}
+          onSetBookmark={onSetBookmark}
+          onTafsir={(verse, sName) => setTafsirTarget({ verse, surahName: sName })}
+          onShareAyah={(verse, sName) =>
+            setShareTarget({
+              verseKey: verse.verse_key,
+              surahName: sName,
+              ayahNumber: verse.verse_number,
+              text: verse.text_uthmani,
+            })
+          }
+          onCopyAyah={copyAyah}
+          tajweedMode={tajweed}
+          compact={useTwoPageSpread}
+        />
+
+        {useTwoPageSpread && secondPage && (
+          <>
+            <div className="book-spine" aria-hidden="true" />
+            <MushafPage
+              page={secondPage}
+              data={pageData[secondPage] ?? null}
+              error={!!errors[secondPage]}
+              onRetry={(p) => void load(p)}
+              chapters={chapters}
+              playingKey={playingKey}
+              setPlayingKey={setPlayingKey}
+              playAyahSequence={(_verses, fromIndex) => playFromSpecificPage(secondPage, fromIndex)}
+              onFavorite={onFavorite}
+              isFavorite={isFavorite}
+              highlights={highlights}
+              onHighlight={onHighlight}
+              onSetBookmark={onSetBookmark}
+              onTafsir={(verse, sName) => setTafsirTarget({ verse, surahName: sName })}
+              onShareAyah={(verse, sName) =>
+                setShareTarget({
+                  verseKey: verse.verse_key,
+                  surahName: sName,
+                  ayahNumber: verse.verse_number,
+                  text: verse.text_uthmani,
+                })
+              }
+              onCopyAyah={copyAyah}
+              tajweedMode={tajweed}
+              compact
+            />
+          </>
+        )}
+      </div>
 
       <div className="reader-nav">
         <button
           type="button"
           className="btn btn-ghost"
           disabled={safeIdx === 0}
-          onClick={() => setIdx(safeIdx - 1)}
+          onClick={() => setIdx(Math.max(0, safeIdx - step))}
         >
-          <IconChevronRight size={17} /> الصفحة السابقة
+          <IconChevronRight size={17} /> السابق
         </button>
 
-        {safeIdx >= pages.length - 1 && !reviewMode && onExtend ? (
+        {atEnd && !reviewMode && onExtend ? (
           <button
             type="button"
             className="btn btn-primary"
@@ -348,21 +515,21 @@ export default function Reader({
               setTimeout(() => setIdx(pages.length), 30);
             }}
           >
-            تمديد للصفحة {toArabicDigits(page + 1)} <IconChevronLeft size={17} />
+            تمديد للصفحة {toArabicDigits(lastVisiblePage + 1)} <IconChevronLeft size={17} />
           </button>
         ) : (
           <button
             type="button"
             className="btn btn-ghost"
-            disabled={safeIdx >= pages.length - 1}
-            onClick={() => setIdx(safeIdx + 1)}
+            disabled={atEnd}
+            onClick={() => setIdx(Math.min(pages.length - 1, safeIdx + step))}
           >
-            الصفحة التالية <IconChevronLeft size={17} />
+            التالي <IconChevronLeft size={17} />
           </button>
         )}
       </div>
 
-      {safeIdx >= pages.length - 1 && !reviewMode && onExtend && (
+      {!zenMode && atEnd && !reviewMode && onExtend && (
         <p className="hint small extend-hint">
           {canExtend
             ? 'أنهيت صفحات وردك؟ يمكنك التمديد للصفحة التالية مباشرة لتُحتسب ضمن نفس الورد.'
@@ -370,42 +537,44 @@ export default function Reader({
         </p>
       )}
 
-      <div className="reader-actions">
-        {!reviewMode && onComplete && (
-          <button type="button" className="btn btn-primary big full" onClick={onComplete}>
-            <IconCheck size={20} /> أتممت قراءة الورد
-          </button>
-        )}
-        <div className="reader-actions-row">
-          {!reviewMode && onReplace && (
-            <button type="button" className="btn btn-ghost" onClick={onReplace}>
-              <IconShuffle size={16} /> صفحات أخرى
+      {!zenMode && (
+        <div className="reader-actions">
+          {!reviewMode && onComplete && (
+            <button type="button" className="btn btn-primary big full" onClick={onComplete}>
+              <IconCheck size={20} /> أتممت قراءة الورد
             </button>
           )}
-          {!confirmDelete ? (
-            <button type="button" className="btn btn-ghost danger" onClick={() => setConfirmDelete(true)}>
-              <IconTrash size={16} /> حذف الورد
-            </button>
-          ) : (
-            <div className="confirm-inline">
-              <span className="confirm-text">متأكد من الحذف؟</span>
-              <button
-                type="button"
-                className="btn btn-danger sm"
-                onClick={() => {
-                  setConfirmDelete(false);
-                  onDelete();
-                }}
-              >
-                نعم، احذف
+          <div className="reader-actions-row">
+            {!reviewMode && onReplace && (
+              <button type="button" className="btn btn-ghost" onClick={onReplace}>
+                <IconShuffle size={16} /> صفحات أخرى
               </button>
-              <button type="button" className="btn btn-ghost sm" onClick={() => setConfirmDelete(false)}>
-                إلغاء
+            )}
+            {!confirmDelete ? (
+              <button type="button" className="btn btn-ghost danger" onClick={() => setConfirmDelete(true)}>
+                <IconTrash size={16} /> حذف الورد
               </button>
-            </div>
-          )}
+            ) : (
+              <div className="confirm-inline">
+                <span className="confirm-text">متأكد من الحذف؟</span>
+                <button
+                  type="button"
+                  className="btn btn-danger sm"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    onDelete();
+                  }}
+                >
+                  نعم، احذف
+                </button>
+                <button type="button" className="btn btn-ghost sm" onClick={() => setConfirmDelete(false)}>
+                  إلغاء
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <AudioDock reciterId={reciterId} onStop={stopSequence} />
 
@@ -424,6 +593,16 @@ export default function Reader({
 
       {shareTarget && (
         <AyahCardModal ayah={shareTarget} onClose={() => setShareTarget(null)} onNotify={onNotify} />
+      )}
+
+      {showRecite && (
+        <RecitationModal
+          chapters={chapters}
+          segments={segmentsFromPages(
+            secondPage ? [pageData[page], pageData[secondPage]] : [pageData[page]]
+          )}
+          onClose={() => setShowRecite(false)}
+        />
       )}
     </div>
   );

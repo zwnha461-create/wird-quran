@@ -3,6 +3,8 @@ import MushafPage from './MushafPage';
 import AudioDock from './AudioDock';
 import TafsirModal from './TafsirModal';
 import AyahCardModal, { type ShareableAyah } from './AyahCardModal';
+import HifzTestModal from './HifzTestModal';
+import RecitationModal, { segmentsFromPages } from './RecitationModal';
 import {
   fetchPage,
   fetchChapters,
@@ -14,8 +16,15 @@ import {
   type ApiVerse,
   type SearchHit,
 } from '../lib/api';
-import { player, ayahAudioUrl } from '../lib/audio';
-import { JUZ_RANGES, RECITERS, juzForPage } from '../lib/quranMeta';
+import { PLAYBACK_SPEEDS, player, ayahAudioUrl } from '../lib/audio';
+import {
+  HIZB_LIST,
+  JUZ_RANGES,
+  QUICK_SURAHS,
+  RECITERS,
+  juzForPage,
+  type HighlightColor,
+} from '../lib/quranMeta';
 import {
   TOTAL_PAGES,
   QIYAM_TOTAL_SHEETS,
@@ -24,6 +33,7 @@ import {
   loadQiyamPosition,
   saveQiyamPosition,
   toArabicDigits,
+  type BookmarkSlotId,
   type ReadingMode,
 } from '../lib/store';
 import {
@@ -32,19 +42,31 @@ import {
   IconChevronRight,
   IconEye,
   IconEyeOff,
+  IconGraduation,
+  IconMic,
   IconPlay,
+  IconRepeat,
+  IconScroll,
   IconSearch,
   IconStop,
 } from './Icons';
 
 interface Props {
   readingMode: ReadingMode;
+  tajweed: boolean;
   reciterId: string;
+  highlights: Record<string, HighlightColor>;
+  recentPages: number[];
   onReciter: (id: string) => void;
+  onToggleTajweed: () => void;
   initialPage?: number | null;
-  onClearInitialPage?: () => void;
+  initialVerseKey?: string | null;
+  onClearInitial?: () => void;
   onFavorite: (page: number, verse: ApiVerse) => void;
   isFavorite: (verseKey: string) => boolean;
+  onHighlight: (verseKey: string, color: HighlightColor | null) => void;
+  onSetBookmark: (slot: BookmarkSlotId, page: number, verseKey: string, surahName: string) => void;
+  onVisitPage: (page: number) => void;
   onTrackMinute: () => void;
   onNotify: (msg: string) => void;
 }
@@ -57,12 +79,20 @@ interface AyahItem {
 
 export default function QiyamView({
   readingMode,
+  tajweed,
   reciterId,
+  highlights,
+  recentPages,
   onReciter,
+  onToggleTajweed,
   initialPage,
-  onClearInitialPage,
+  initialVerseKey,
+  onClearInitial,
   onFavorite,
   isFavorite,
+  onHighlight,
+  onSetBookmark,
+  onVisitPage,
   onTrackMinute,
   onNotify,
 }: Props) {
@@ -76,9 +106,16 @@ export default function QiyamView({
   const [chapters, setChapters] = useState<ChapterInfo[]>([]);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [repeat, setRepeat] = useState(1);
+  const [pauseSec, setPauseSec] = useState(0); // فاصل صمت للترديد والحفظ (بالثواني)
   const [speed, setSpeed] = useState(1);
   const [hifz, setHifz] = useState(false);
-  // شكل العرض: «qiyam» صفحة واحدة مدموجة كالمصحف المطبوع، «normal» خمس صفحات منفصلة
+  const [autoScrollSpeed, setAutoScrollSpeed] = useState<0 | 1 | 2 | 3>(0);
+  const [highlightKey, setHighlightKey] = useState<string | null>(initialVerseKey ?? savedPos?.verseKey ?? null);
+  const [tafsirTarget, setTafsirTarget] = useState<{ verse: ApiVerse; surahName: string } | null>(null);
+  const [shareTarget, setShareTarget] = useState<ShareableAyah | null>(null);
+  const [showHifzTest, setShowHifzTest] = useState(false);
+  const [showRecite, setShowRecite] = useState(false);
+  // شكل عرض الورقة: «qiyam» صفحة واحدة مدموجة كالمصحف المطبوع، «normal» خمس صفحات منفصلة
   const [displayMode, setDisplayMode] = useState<'qiyam' | 'normal'>(() => {
     try {
       return localStorage.getItem('wird-quran-qiyam-display') === 'normal' ? 'normal' : 'qiyam';
@@ -94,14 +131,18 @@ export default function QiyamView({
       // تجاهل
     }
   }, [displayMode]);
-  const [highlightKey, setHighlightKey] = useState<string | null>(savedPos?.verseKey ?? null);
-  const [tafsirTarget, setTafsirTarget] = useState<{ verse: ApiVerse; surahName: string } | null>(null);
-  const [shareTarget, setShareTarget] = useState<ShareableAyah | null>(null);
+
+  // تكرار نطاق محدد داخل الورقة (من آية إلى آية)
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [rangeFrom, setRangeFrom] = useState(1);
+  const [rangeTo, setRangeTo] = useState(5);
+  const [rangeLoopCount, setRangeLoopCount] = useState(3);
 
   // أدوات القفز والبحث
   const [surahSel, setSurahSel] = useState(1);
   const [ayahInput, setAyahInput] = useState('1');
   const [juzSel, setJuzSel] = useState(1);
+  const [hizbSel, setHizbSel] = useState(1);
   const [pageInput, setPageInput] = useState('');
   const [jumpError, setJumpError] = useState<string | null>(null);
   const [searchQ, setSearchQ] = useState('');
@@ -110,20 +151,24 @@ export default function QiyamView({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [toolsOpen, setToolsOpen] = useState(true);
 
-  const seqRef = useRef<{ list: AyahItem[]; index: number } | null>(null);
+  const seqRef = useRef<{ list: AyahItem[]; index: number; loopsLeft: number } | null>(null);
   const pages = useMemo(() => qiyamSheetPages(sheet), [sheet]);
 
   useEffect(() => {
     if (initialPage) {
       setSheet(qiyamSheetForPage(initialPage));
-      setHighlightKey(null);
+      setHighlightKey(initialVerseKey ?? null);
       setShowResumeNote(false);
-      onClearInitialPage?.();
+      onClearInitial?.();
       setTimeout(() => {
         document.getElementById(`qiyam-page-${initialPage}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       }, 220);
     }
-  }, [initialPage, onClearInitialPage]);
+  }, [initialPage, initialVerseKey, onClearInitial]);
+
+  useEffect(() => {
+    if (pages[0]) onVisitPage(pages[0]);
+  }, [pages, onVisitPage]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -131,6 +176,19 @@ export default function QiyamView({
     }, 60000);
     return () => window.clearInterval(id);
   }, [onTrackMinute]);
+
+  // التمرير التلقائي
+  useEffect(() => {
+    if (autoScrollSpeed === 0) return;
+    const pxPerTick = autoScrollSpeed === 1 ? 0.6 : autoScrollSpeed === 2 ? 1.2 : 2.1;
+    let raf = 0;
+    const tick = () => {
+      window.scrollBy(0, pxPerTick);
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [autoScrollSpeed]);
 
   const load = useCallback(async (p: number) => {
     try {
@@ -194,11 +252,12 @@ export default function QiyamView({
           }
         },
         speed,
-        label
+        label,
+        pauseSec
       );
       setPlayingKey(item.key);
     },
-    [speed, reciterId, chapters]
+    [speed, reciterId, chapters, pauseSec]
   );
 
   const playAyahFromPage = useCallback(
@@ -209,6 +268,45 @@ export default function QiyamView({
       playRepeated(item, repeat);
     },
     [playRepeated, repeat]
+  );
+
+  const runSequence = useCallback(
+    (list: AyahItem[], loops = 1) => {
+      if (list.length === 0) return;
+      const playAt = (index: number, loopsLeft: number) => {
+        if (index >= list.length) {
+          if (loopsLeft > 1) {
+            playAt(0, loopsLeft - 1);
+            return;
+          }
+          seqRef.current = null;
+          setPlayingKey(null);
+          return;
+        }
+        seqRef.current = { list, index, loopsLeft };
+        const item = list[index];
+        const next = list[index + 1];
+        if (next) player.preload(ayahAudioUrl(next.chapterId, next.verseNumber, reciterId));
+        const sName = chapterName(chapters, item.chapterId);
+        const label = sName
+          ? `سورة ${sName} • الآية ${toArabicDigits(item.verseNumber)}`
+          : `آية ${toArabicDigits(item.verseNumber)}`;
+        player.play(
+          ayahAudioUrl(item.chapterId, item.verseNumber, reciterId),
+          item.key,
+          () => {
+            const seq = seqRef.current;
+            if (seq) playAt(seq.index + 1, seq.loopsLeft);
+          },
+          speed,
+          label,
+          pauseSec
+        );
+        setPlayingKey(item.key);
+      };
+      playAt(0, loops);
+    },
+    [reciterId, chapters, speed, pauseSec]
   );
 
   const playSheet = useCallback(async () => {
@@ -225,35 +323,29 @@ export default function QiyamView({
         }
       }
     }
-    if (list.length === 0) return;
-    const playAt = (index: number) => {
-      if (index >= list.length) {
-        seqRef.current = null;
-        setPlayingKey(null);
-        return;
-      }
-      seqRef.current = { list, index };
-      const item = list[index];
-      const next = list[index + 1];
-      if (next) player.preload(ayahAudioUrl(next.chapterId, next.verseNumber, reciterId));
-      const sName = chapterName(chapters, item.chapterId);
-      const label = sName
-        ? `سورة ${sName} • الآية ${toArabicDigits(item.verseNumber)}`
-        : `آية ${toArabicDigits(item.verseNumber)}`;
-      player.play(
-        ayahAudioUrl(item.chapterId, item.verseNumber, reciterId),
-        item.key,
-        () => {
-          const seq = seqRef.current;
-          if (seq) playAt(seq.index + 1);
-        },
-        speed,
-        label
-      );
-      setPlayingKey(item.key);
-    };
-    playAt(0);
-  }, [pages, pageData, playingKey, speed, reciterId, chapters, stopPlayback]);
+    runSequence(list, 1);
+  }, [pages, pageData, playingKey, runSequence, stopPlayback]);
+
+  /** تشغيل وتكرار نطاق محدد من الآيات داخل الورقة الحالية للحفظ */
+  const playRange = () => {
+    const allVerses: ApiVerse[] = [];
+    for (const p of pages) {
+      const d = pageData[p];
+      if (d) allVerses.push(...d.verses);
+    }
+    if (allVerses.length === 0) return;
+    const startIdx = Math.max(0, Math.min(allVerses.length - 1, rangeFrom - 1));
+    const endIdx = Math.max(startIdx, Math.min(allVerses.length - 1, rangeTo - 1));
+    const slice = allVerses.slice(startIdx, endIdx + 1).map((v) => ({
+      chapterId: v.chapter_id,
+      verseNumber: v.verse_number,
+      key: `ayah:${v.verse_key}`,
+    }));
+    runSequence(slice, rangeLoopCount);
+    onNotify(
+      `بدء تكرار المقطع (${toArabicDigits(slice.length)} آيات × ${toArabicDigits(rangeLoopCount)} مرات)`
+    );
+  };
 
   const goToVerse = useCallback(async (chapterId: number, verseNumber: number) => {
     setJumpError(null);
@@ -267,18 +359,18 @@ export default function QiyamView({
     }
   }, []);
 
-  const goToPage = useCallback((page: number) => {
+  const goToPage = useCallback((page: number, verseKey?: string | null) => {
     if (!Number.isFinite(page) || page < 1 || page > TOTAL_PAGES) {
       setJumpError(`رقم الصفحة يجب أن يكون بين ١ و ${toArabicDigits(TOTAL_PAGES)}.`);
       return;
     }
     setJumpError(null);
-    setHighlightKey(null);
+    setHighlightKey(verseKey ?? null);
     setSheet(qiyamSheetForPage(page));
     setShowResumeNote(false);
     setTimeout(() => {
       document.getElementById(`qiyam-page-${page}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    }, 150);
+    }, 160);
   }, []);
 
   const runSearch = useCallback(async () => {
@@ -341,18 +433,47 @@ export default function QiyamView({
               <IconBookOpen size={18} />
             </span>
             <div>
-              <h3>مصحف القيام — تصفّح حر وحفظ</h3>
+              <h3>المصحف ومصحف القيام والحفظ</h3>
               <p className="hint small">
-                {toArabicDigits(QIYAM_TOTAL_SHEETS)} ورقة، كل ورقة {toArabicDigits(5)} صفحات متتالية من مصحف المدينة
-                مدموجة في صفحة واحدة كالمصحف المطبوع — أو بدّل لعرض الصفحات العادية من شريط الأدوات. بلا تأثير على
-                وردك اليومي.
+                تصفّح حر للقرآن كاملًا ({toArabicDigits(QIYAM_TOTAL_SHEETS)} ورقة) مع أدوات الحفظ والتكرار والتجويد.
               </p>
             </div>
           </div>
-          <button type="button" className="btn btn-ghost sm" onClick={() => setToolsOpen((v) => !v)}>
-            {toolsOpen ? 'إخفاء البحث والتنقل' : 'إظهار البحث والتنقل'}
-          </button>
+          <div className="row" style={{ marginTop: 0 }}>
+            <button type="button" className="btn btn-primary sm" onClick={() => setShowHifzTest(true)}>
+              <IconGraduation size={16} /> اختبار حفظ عشوائي
+            </button>
+            <button type="button" className="btn btn-ghost sm" onClick={() => setToolsOpen((v) => !v)}>
+              {toolsOpen ? 'إخفاء الفهرس' : 'إظهار الفهرس'}
+            </button>
+          </div>
         </div>
+
+        {/* روابط سريعة للسور المأثورة */}
+        <div className="quick-surah-strip">
+          {QUICK_SURAHS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="quick-chip"
+              onClick={() => goToPage(item.page, item.verseKey ?? null)}
+            >
+              <strong>{item.label}</strong>
+              <span>{item.subtitle}</span>
+            </button>
+          ))}
+        </div>
+
+        {recentPages.length > 0 && (
+          <div className="recent-pages-bar">
+            <span className="hint small">آخر الصفحات:</span>
+            {recentPages.slice(0, 8).map((rp) => (
+              <button key={rp} type="button" className="recent-pill" onClick={() => goToPage(rp)}>
+                ص {toArabicDigits(rp)}
+              </button>
+            ))}
+          </div>
+        )}
 
         {showResumeNote && savedPos && (
           <div className="resume-banner">
@@ -380,7 +501,7 @@ export default function QiyamView({
                 ))}
               </select>
             </label>
-            <label style={{ maxWidth: 110 }}>
+            <label style={{ maxWidth: 100 }}>
               الآية
               <input
                 type="number"
@@ -401,7 +522,7 @@ export default function QiyamView({
 
           <div className="qiyam-row">
             <label className="grow">
-              الجزء
+              الجزء (٣٠ جزءًا)
               <select
                 value={juzSel}
                 onChange={(e) => {
@@ -418,20 +539,38 @@ export default function QiyamView({
                 ))}
               </select>
             </label>
-            <label style={{ maxWidth: 150 }}>
-              صفحة (١–٦٠٤)
+            <label className="grow">
+              الحزب (٦٠ حزبًا)
+              <select
+                value={hizbSel}
+                onChange={(e) => {
+                  const h = Number(e.target.value);
+                  setHizbSel(h);
+                  const found = HIZB_LIST.find((x) => x.hizb === h);
+                  if (found) goToPage(found.startPage);
+                }}
+              >
+                {HIZB_LIST.map((h) => (
+                  <option key={h.hizb} value={h.hizb}>
+                    الحزب {toArabicDigits(h.hizb)} — الجزء {toArabicDigits(h.juz)} (ص {toArabicDigits(h.startPage)})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ maxWidth: 120 }}>
+              صفحة
               <input
                 type="number"
                 min={1}
                 max={TOTAL_PAGES}
                 value={pageInput}
                 onChange={(e) => setPageInput(e.target.value)}
-                placeholder="مثال: ٢٥٥"
+                placeholder="١–٦٠٤"
                 inputMode="numeric"
               />
             </label>
             <button type="button" className="btn btn-ghost" onClick={() => goToPage(Number(pageInput))}>
-              فتح الصفحة
+              فتح
             </button>
           </div>
 
@@ -515,6 +654,10 @@ export default function QiyamView({
               صفحات عادية
             </button>
           </div>
+          <button type="button" className="tool-btn" onClick={() => setShowRecite(true)} title="تسميع ومتابعة حية بصوتك">
+            <IconMic size={15} />
+            <span>التسميع</span>
+          </button>
           <select
             className="tool-select"
             value={reciterId}
@@ -527,19 +670,33 @@ export default function QiyamView({
               </option>
             ))}
           </select>
+
           <select
             className="tool-select"
             value={repeat}
             onChange={(e) => setRepeat(Number(e.target.value))}
-            aria-label="تكرار الآية للحفظ"
-            title="تكرار الآية للحفظ"
+            aria-label="تكرار الآية"
           >
-            {[1, 2, 3, 4, 5].map((n) => (
+            {[1, 2, 3, 5, 7, 10].map((n) => (
               <option key={n} value={n}>
                 تكرار ×{toArabicDigits(n)}
               </option>
             ))}
           </select>
+
+          <select
+            className="tool-select"
+            value={pauseSec}
+            onChange={(e) => setPauseSec(Number(e.target.value))}
+            aria-label="فاصل الصمت للترديد"
+            title="فاصل صمت بعد كل آية للترديد خلف القارئ"
+          >
+            <option value={0}>بلا صمت</option>
+            <option value={2}>صمت ٢ث</option>
+            <option value={4}>صمت ٤ث</option>
+            <option value={6}>صمت ٦ث</option>
+          </select>
+
           <select
             className="tool-select"
             value={speed}
@@ -550,30 +707,96 @@ export default function QiyamView({
             }}
             aria-label="سرعة التلاوة"
           >
-            {[0.75, 1, 1.25, 1.5].map((n) => (
+            {PLAYBACK_SPEEDS.map((n) => (
               <option key={n} value={n}>
                 {toArabicDigits(String(n))}×
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            className={rangeOpen ? 'tool-btn active-toggle' : 'tool-btn'}
+            onClick={() => setRangeOpen((v) => !v)}
+            title="تكرار مقطع محدد من آية إلى آية"
+          >
+            <IconRepeat size={15} /> مقطع
+          </button>
+
+          <button
+            type="button"
+            className={tajweed ? 'tool-btn active-toggle' : 'tool-btn'}
+            onClick={onToggleTajweed}
+          >
+            تجويد
+          </button>
+
+          <button
+            type="button"
+            className={autoScrollSpeed > 0 ? 'tool-btn active-toggle' : 'tool-btn'}
+            onClick={() => setAutoScrollSpeed(((autoScrollSpeed + 1) % 4) as 0 | 1 | 2 | 3)}
+            title="التمرير التلقائي"
+          >
+            <IconScroll size={15} />
+          </button>
+
           <button
             type="button"
             className={hifz ? 'tool-btn active-toggle' : 'tool-btn'}
             onClick={() => setHifz(!hifz)}
           >
             {hifz ? <IconEye size={16} /> : <IconEyeOff size={16} />}
-            <span>{hifz ? 'إظهار النص' : 'اختبار حفظ'}</span>
+            <span>{hifz ? 'إظهار' : 'إخفاء'}</span>
           </button>
+
           <button type="button" className="tool-btn primary-pill" onClick={() => void playSheet()}>
             {playingKey ? <IconStop size={15} /> : <IconPlay size={15} />}
-            <span>{playingKey ? 'إيقاف' : 'تلاوة الورقة'}</span>
+            <span>{playingKey ? 'إيقاف' : 'تلاوة'}</span>
           </button>
         </div>
       </div>
 
+      {rangeOpen && (
+        <section className="card range-card">
+          <div className="qiyam-row">
+            <label>
+              من الآية رقم (في الورقة)
+              <input
+                type="number"
+                min={1}
+                value={rangeFrom}
+                onChange={(e) => setRangeFrom(Math.max(1, Number(e.target.value) || 1))}
+              />
+            </label>
+            <label>
+              إلى الآية رقم
+              <input
+                type="number"
+                min={1}
+                value={rangeTo}
+                onChange={(e) => setRangeTo(Math.max(1, Number(e.target.value) || 1))}
+              />
+            </label>
+            <label>
+              عدد التكرار
+              <select value={rangeLoopCount} onChange={(e) => setRangeLoopCount(Number(e.target.value))}>
+                {[1, 2, 3, 5, 7, 10].map((n) => (
+                  <option key={n} value={n}>
+                    ×{toArabicDigits(n)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="btn btn-primary" onClick={playRange}>
+              <IconPlay size={15} /> تشغيل المقطع
+            </button>
+          </div>
+        </section>
+      )}
+
       {hifz && (
         <div className="hifz-banner">
-          وضع اختبار الحفظ مفعّل — انقر على أي آية لإظهارها أو إخفائها ومراجعة حفظك.
+          وضع إخفاء النص مفعّل — انقر على أي آية لإظهارها أو إخفائها ومراجعة حفظك.
         </div>
       )}
 
@@ -599,6 +822,9 @@ export default function QiyamView({
             playAyahSequence={playAyahFromPage}
             onFavorite={onFavorite}
             isFavorite={isFavorite}
+            highlights={highlights}
+            onHighlight={onHighlight}
+            onSetBookmark={onSetBookmark}
             onTafsir={(verse, sName) => setTafsirTarget({ verse, surahName: sName })}
             onShareAyah={(verse, sName) =>
               setShareTarget({
@@ -611,6 +837,7 @@ export default function QiyamView({
             onCopyAyah={copyAyah}
             highlightKey={highlightKey}
             hifzMode={hifz}
+            tajweedMode={tajweed}
           />
           </div>
         ))
@@ -642,6 +869,9 @@ export default function QiyamView({
                   playAyahSequence={playAyahFromPage}
                   onFavorite={onFavorite}
                   isFavorite={isFavorite}
+                  highlights={highlights}
+                  onHighlight={onHighlight}
+                  onSetBookmark={onSetBookmark}
                   onTafsir={(verse, sName) => setTafsirTarget({ verse, surahName: sName })}
                   onShareAyah={(verse, sName) =>
                     setShareTarget({
@@ -654,6 +884,7 @@ export default function QiyamView({
                   onCopyAyah={copyAyah}
                   highlightKey={highlightKey}
                   hifzMode={hifz}
+                  tajweedMode={tajweed}
                   bare
                 />
               </span>
@@ -698,6 +929,18 @@ export default function QiyamView({
 
       {shareTarget && (
         <AyahCardModal ayah={shareTarget} onClose={() => setShareTarget(null)} onNotify={onNotify} />
+      )}
+
+      {showHifzTest && (
+        <HifzTestModal chapters={chapters} reciterId={reciterId} onClose={() => setShowHifzTest(false)} />
+      )}
+
+      {showRecite && (
+        <RecitationModal
+          chapters={chapters}
+          segments={segmentsFromPages(pages.map((p) => pageData[p]))}
+          onClose={() => setShowRecite(false)}
+        />
       )}
     </div>
   );
