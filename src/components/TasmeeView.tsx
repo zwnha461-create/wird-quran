@@ -30,7 +30,6 @@ import {
   IconEyeOff,
   IconMic,
   IconPlay,
-  IconSparkles,
   IconStop,
 } from './Icons';
 import TilawaStage, { type TilawaStageHandle } from './TilawaStage';
@@ -42,6 +41,7 @@ interface Props {
   onSaveSession: (record: TasmeeSessionRecord) => void;
 }
 
+type Mode = 'free' | 'passage';
 type Phase = 'setup' | 'loading' | 'reciting' | 'done';
 
 const STAGE_LABELS: Record<string, string> = {
@@ -51,15 +51,16 @@ const STAGE_LABELS: Record<string, string> = {
 };
 
 const TASMEE_PRESETS: { label: string; surah: number; from: number; to: number }[] = [
-  { label: 'سورة الفاتحة', surah: 1, from: 1, to: 7 },
+  { label: 'الفاتحة', surah: 1, from: 1, to: 7 },
   { label: 'آية الكرسي', surah: 2, from: 255, to: 255 },
   { label: 'أواخر البقرة', surah: 2, from: 284, to: 286 },
-  { label: 'بداية سورة الملك', surah: 67, from: 1, to: 10 },
-  { label: 'سورة الأعلى', surah: 87, from: 1, to: 19 },
-  { label: 'سورة الإخلاص', surah: 112, from: 1, to: 4 },
+  { label: 'بداية الملك', surah: 67, from: 1, to: 10 },
+  { label: 'الأعلى', surah: 87, from: 1, to: 19 },
+  { label: 'الإخلاص', surah: 112, from: 1, to: 4 },
 ];
 
 export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props) {
+  const [mode, setMode] = useState<Mode>('free');
   const [chapters, setChapters] = useState<ChapterInfo[]>([]);
   const [surah, setSurah] = useState(1);
   const [fromAyah, setFromAyah] = useState(1);
@@ -105,7 +106,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
   }, []);
 
   useEffect(() => {
-    if (phase === 'reciting' || phase === 'loading') return;
+    if (mode !== 'passage' || phase === 'reciting' || phase === 'loading') return;
     const ctrl = new AbortController();
     setVersesLoading(true);
     fetchVerseRange(surah, Math.max(1, fromAyah), Math.max(fromAyah, toAyah), ctrl.signal)
@@ -119,7 +120,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
         if (!ctrl.signal.aborted) setVersesLoading(false);
       });
     return () => ctrl.abort();
-  }, [surah, fromAyah, toAyah, phase]);
+  }, [mode, surah, fromAyah, toAyah, phase]);
 
   useEffect(() => {
     if (!current || phase !== 'reciting') return;
@@ -177,14 +178,11 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
           if (ref && ref.surah === surah) {
             const idx = displayIndex(ref.surah, ref.ayah, ref.word);
             setCurrent({ ayah: ref.ayah, idx });
-            stageRef.current?.lockTo(ref.surah, ref.ayah);
-            stageRef.current?.follow(ref.surah, ref.ayah, idx);
           }
         } else if (e.type === 'checker') {
           const loc = e.location;
           const idx = displayIndex(loc.surah, loc.ayah, loc.word);
           if (e.state === 'confirmed') {
-            stageRef.current?.mark(loc.surah, loc.ayah, idx, true);
             setMarks((prev) => {
               const next = new Map(prev);
               next.set(`${loc.ayah}:${idx}`, e.errorClass);
@@ -195,7 +193,6 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
           } else if (e.state === 'suspected') {
             setSuspected((prev) => (prev.some((m) => m.id === e.id) ? prev : [...prev, e]));
           } else {
-            // resolved: صحّح نفسه — uncertain: ثقة ضعيفة — يُسحب التنبيه المحتمل في الحالتين
             setSuspected((prev) => prev.filter((m) => m.id !== e.id));
           }
         }
@@ -210,7 +207,6 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
         return;
       }
       micRef.current = mic;
-      stageRef.current?.beginSession(surah, fromAyah);
       setPhase('reciting');
     } catch (e) {
       try {
@@ -239,7 +235,6 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
     s?.dispose();
     sessionRef.current = null;
 
-    stageRef.current?.endSession();
     setSummary(finalMistakes);
     setPhase('done');
     onSaveSession({
@@ -270,8 +265,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
           <span key={v.verse_key} className="ayah">
             {words.map((w, i) => {
               const mark = marks.get(`${v.verse_number}:${i}`);
-              const isCurrent =
-                interactive && current?.ayah === v.verse_number && current?.idx === i;
+              const isCurrent = interactive && current?.ayah === v.verse_number && current?.idx === i;
               const passed =
                 interactive &&
                 current &&
@@ -311,253 +305,236 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
 
   return (
     <div className="content">
-      <section className="card tasmee-hero">
-        <div className="section-head">
-          <div className="title-with-icon">
-            <span className="pill-icon">
-              <IconMic size={20} />
-            </span>
-            <div>
-              <h3>استوديو التسميع الصوتي الذكي</h3>
-              <p className="hint small">
-                اتلُ بصوتك ليتابعك المصحف كلمة بكلمة ويكشف أخطاء الحفظ فورًا — المعالجة تتم بالكامل على جهازك بخصوصية
-                تامة.
-              </p>
-            </div>
-          </div>
-          <span className="hero-eyebrow">
-            <IconSparkles size={14} /> ذكاء اصطناعي محلي
-          </span>
+      {/* مفتاح هادئ للتبديل بين التلاوة الحرة وتسميع مقطع محدد — بلا تكديس */}
+      <div className="mode-switch-wrap">
+        <div className="segmented full-seg" role="tablist" aria-label="نمط التسميع">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'free'}
+            className={mode === 'free' ? 'seg-btn active' : 'seg-btn'}
+            disabled={phase === 'reciting' || phase === 'loading'}
+            onClick={() => setMode('free')}
+          >
+            تلاوة حرة
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'passage'}
+            className={mode === 'passage' ? 'seg-btn active' : 'seg-btn'}
+            disabled={freeActive}
+            onClick={() => setMode('passage')}
+          >
+            تسميع مقطع محدد
+          </button>
         </div>
+      </div>
 
-        <TilawaStage ref={stageRef} exampleActive={phase === 'setup' && !freeActive} />
-
-        {phase === 'setup' && (
+      {mode === 'free' ? (
+        <section className="card tasmee-hero">
+          <TilawaStage ref={stageRef} exampleActive={!freeActive} />
           <FreeRecitation stageRef={stageRef} onActiveChange={setFreeActive} />
-        )}
+        </section>
+      ) : (
+        <section className="card tasmee-hero">
+          {phase === 'setup' && (
+            <>
+              <div className="quick-surah-strip" style={{ marginBottom: 14 }}>
+                {TASMEE_PRESETS.map((p) => {
+                  const active = surah === p.surah && fromAyah === p.from && toAyah === p.to;
+                  return (
+                    <button
+                      key={p.label}
+                      type="button"
+                      className={active ? 'quick-chip active' : 'quick-chip'}
+                      onClick={() => {
+                        setSurah(p.surah);
+                        setFromAyah(p.from);
+                        setToAyah(p.to);
+                      }}
+                    >
+                      <strong>{p.label}</strong>
+                      <span>
+                        {toArabicDigits(p.from)}–{toArabicDigits(p.to)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-        {phase === 'setup' && (
-          <>
-            <div className="quick-surah-strip" style={{ marginBottom: 14 }}>
-              {TASMEE_PRESETS.map((p) => {
-                const active = surah === p.surah && fromAyah === p.from && toAyah === p.to;
-                return (
-                  <button
-                    key={p.label}
-                    type="button"
-                    className={active ? 'quick-chip active' : 'quick-chip'}
-                    onClick={() => {
-                      setSurah(p.surah);
-                      setFromAyah(p.from);
-                      setToAyah(p.to);
+              <div className="qiyam-row">
+                <label className="grow">
+                  السورة
+                  <select
+                    value={surah}
+                    onChange={(e) => {
+                      const s = Number(e.target.value);
+                      setSurah(s);
+                      setFromAyah(1);
+                      const c = chapters.find((x) => x.id === s);
+                      setToAyah(Math.min(10, c?.verses_count ?? 10));
                     }}
                   >
-                    <strong>{p.label}</strong>
-                    <span>
-                      الآيات {toArabicDigits(p.from)}–{toArabicDigits(p.to)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="qiyam-row">
-              <label className="grow">
-                السورة
-                <select
-                  value={surah}
-                  onChange={(e) => {
-                    const s = Number(e.target.value);
-                    setSurah(s);
-                    setFromAyah(1);
-                    const c = chapters.find((x) => x.id === s);
-                    setToAyah(Math.min(10, c?.verses_count ?? 10));
-                  }}
-                >
-                  {chapters.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {toArabicDigits(c.id)}. {c.name_arabic}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label style={{ maxWidth: 110 }}>
-                من آية
-                <input
-                  type="number"
-                  min={1}
-                  max={maxAyah}
-                  value={fromAyah}
-                  onChange={(e) => setFromAyah(Math.max(1, Math.min(maxAyah, Number(e.target.value) || 1)))}
-                  inputMode="numeric"
-                />
-              </label>
-              <label style={{ maxWidth: 110 }}>
-                إلى آية
-                <input
-                  type="number"
-                  min={fromAyah}
-                  max={maxAyah}
-                  value={toAyah}
-                  onChange={(e) =>
-                    setToAyah(Math.max(fromAyah, Math.min(maxAyah, Number(e.target.value) || fromAyah)))
-                  }
-                  inputMode="numeric"
-                />
-              </label>
-            </div>
-
-            <div className="tasmee-mode-bar">
-              <div>
-                <strong>وضع التسميع الغيبي</strong>
-                <div className="hint small">تبقى الكلمات مخفية وتظهر تلقائيًا كلمة بكلمة أثناء تلاوتك</div>
+                    {chapters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {toArabicDigits(c.id)}. {c.name_arabic}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label style={{ maxWidth: 96 }}>
+                  من آية
+                  <input
+                    type="number"
+                    min={1}
+                    max={maxAyah}
+                    value={fromAyah}
+                    onChange={(e) => setFromAyah(Math.max(1, Math.min(maxAyah, Number(e.target.value) || 1)))}
+                    inputMode="numeric"
+                  />
+                </label>
+                <label style={{ maxWidth: 96 }}>
+                  إلى آية
+                  <input
+                    type="number"
+                    min={fromAyah}
+                    max={maxAyah}
+                    value={toAyah}
+                    onChange={(e) =>
+                      setToAyah(Math.max(fromAyah, Math.min(maxAyah, Number(e.target.value) || fromAyah)))
+                    }
+                    inputMode="numeric"
+                  />
+                </label>
               </div>
-              <button
-                type="button"
-                className={blindMode ? 'btn btn-primary sm' : 'btn btn-ghost sm'}
-                onClick={() => setBlindMode((v) => !v)}
-              >
-                {blindMode ? <IconEyeOff size={15} /> : <IconEye size={15} />}
-                {blindMode ? 'مفعّل (مخفي)' : 'النص ظاهر'}
-              </button>
-            </div>
 
-            <div className="recite-preview">
-              {versesLoading && <div className="shimmer-block">جارٍ تحميل نص المقطع…</div>}
-              {!versesLoading && verses.length > 0 && renderMushafStage(false)}
-              {!versesLoading && verses.length === 0 && (
-                <p className="hint danger">تعذّر تحميل نص المقطع — تحقق من الاتصال.</p>
-              )}
-            </div>
+              <div className="tasmee-mode-bar">
+                <span>التسميع الغيبي (إخفاء النص أثناء التلاوة)</span>
+                <button
+                  type="button"
+                  className={blindMode ? 'btn btn-primary sm' : 'btn btn-ghost sm'}
+                  onClick={() => setBlindMode((v) => !v)}
+                >
+                  {blindMode ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                  {blindMode ? 'مفعّل' : 'ظاهر'}
+                </button>
+              </div>
 
-            {error && <p className="hint danger">{error}</p>}
+              <div className="recite-preview">
+                {versesLoading && <div className="shimmer-block">جارٍ تحميل نص المقطع…</div>}
+                {!versesLoading && verses.length > 0 && renderMushafStage(false)}
+                {!versesLoading && verses.length === 0 && (
+                  <p className="hint danger">تعذّر تحميل نص المقطع — تحقق من الاتصال.</p>
+                )}
+              </div>
 
-            <div className="row" style={{ marginTop: 14 }}>
+              {error && <p className="hint danger">{error}</p>}
+
               <button
                 type="button"
                 className="btn btn-primary big full"
-                disabled={versesLoading || verses.length === 0 || freeActive}
+                disabled={versesLoading || verses.length === 0}
                 onClick={start}
               >
-                <IconMic size={19} /> {freeActive ? 'أوقف التلاوة الحرة أولًا' : 'ابدأ التسميع الصوتي الآن'}
+                <IconMic size={19} /> ابدأ التسميع الصوتي
               </button>
-            </div>
-            <p className="hint small footnote">
-              في المرة الأولى فقط يُنزَّل نموذج التسميع (٢٥–٦٨ MB) ويُحفظ على جهازك للجلسات التالية.
-            </p>
-          </>
-        )}
+            </>
+          )}
 
-        {phase === 'loading' && (
-          <div className="recite-loading">
-            <strong>
-              {STAGE_LABELS[loadInfo.stage] ?? 'جاري التجهيز'}… {toArabicDigits(Math.round(loadInfo.fraction * 100))}٪
-            </strong>
-            <div className="reader-progress-track">
-              <div
-                className="reader-progress-fill"
-                style={{ width: `${Math.round(loadInfo.fraction * 100)}%` }}
-              />
+          {phase === 'loading' && (
+            <div className="recite-loading">
+              <strong>
+                {STAGE_LABELS[loadInfo.stage] ?? 'جاري التجهيز'}… {toArabicDigits(Math.round(loadInfo.fraction * 100))}٪
+              </strong>
+              <div className="reader-progress-track">
+                <div className="reader-progress-fill" style={{ width: `${Math.round(loadInfo.fraction * 100)}%` }} />
+              </div>
+              <p className="hint small">صوتك يُعالج على جهازك فقط بخصوصية تامة.</p>
             </div>
-            <p className="hint small">لحظات ويبدأ الاستماع المباشر لصوتك…</p>
-          </div>
-        )}
+          )}
 
-        {phase === 'reciting' && (
-          <>
-            <div className="recite-status">
-              <span className="rec-live-dot" aria-hidden="true" />
-              <strong>جارٍ الاستماع… اتلُ الآن</strong>
-              <span className="rec-level" aria-hidden="true">
-                <span style={{ width: `${Math.round(level * 100)}%` }} />
-              </span>
-              <span className="badge-soft">أخطاء مؤكدة: {toArabicDigits(liveMistakes.length)}</span>
+          {phase === 'reciting' && (
+            <>
+              <div className="recite-status">
+                <span className="rec-live-dot" aria-hidden="true" />
+                <strong>جارٍ الاستماع…</strong>
+                <span className="rec-level" aria-hidden="true">
+                  <span style={{ width: `${Math.round(level * 100)}%` }} />
+                </span>
+                <span className="badge-soft">{toArabicDigits(liveMistakes.length)} أخطاء</span>
+                <button type="button" className="btn btn-ghost sm" onClick={() => setBlindMode((v) => !v)}>
+                  {blindMode ? <IconEye size={14} /> : <IconEyeOff size={14} />}
+                </button>
+              </div>
+
+              <div className="page-card mushaf-frame tasmee-stage">{renderMushafStage(true)}</div>
+
+              {suspected.length > 0 && (
+                <div className="rec-susp-list" role="status">
+                  {suspected.map((m) => (
+                    <span key={m.id} className="rec-susp-chip">
+                      تنبيه محتمل: {ERROR_CLASS_LABELS[m.errorClass] ?? m.errorClass}
+                      {wordTextFor(m) ? ` «${wordTextFor(m)}»` : ''}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <button type="button" className="btn btn-danger big full" onClick={() => void stop()}>
+                <IconStop size={17} /> إنهاء وعرض النتيجة
+              </button>
+            </>
+          )}
+
+          {phase === 'done' && (
+            <>
+              <div className="test-score-bar">
+                <span>
+                  سورة {chapterName(chapters, surah)} ({toArabicDigits(fromAyah)}–{toArabicDigits(toAyah)})
+                </span>
+                <strong>الأخطاء: {toArabicDigits(summary.length)}</strong>
+              </div>
+
+              {summary.length === 0 ? (
+                <div className="recite-clean">
+                  <IconCheck size={20} /> ما شاء الله — تسميع متقن بلا أخطاء!
+                </div>
+              ) : (
+                <ul className="recite-mistakes">
+                  {summary.map((m) => (
+                    <li key={m.id}>
+                      <div className="mistake-info">
+                        <span className={`rec-err rec-err-${m.errorClass}`}>
+                          {ERROR_CLASS_LABELS[m.errorClass] ?? m.errorClass}
+                        </span>
+                        <span>
+                          الآية {toArabicDigits(m.location.ayah)} — {wordTextFor(m) ? `«${wordTextFor(m)}»` : `كلمة ${toArabicDigits(m.location.word)}`}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost sm"
+                        onClick={() =>
+                          player.play(
+                            ayahAudioUrl(surah, m.location.ayah, reciterId),
+                            `ayah:${surah}:${m.location.ayah}`,
+                            undefined,
+                            1,
+                            `سورة ${chapterName(chapters, surah)} • الآية ${toArabicDigits(m.location.ayah)}`
+                          )
+                        }
+                      >
+                        <IconPlay size={13} /> استماع
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
               <button
                 type="button"
-                className="btn btn-ghost sm"
-                onClick={() => setBlindMode((v) => !v)}
-              >
-                {blindMode ? <IconEye size={14} /> : <IconEyeOff size={14} />}
-                {blindMode ? 'إظهار النص' : 'إخفاء النص'}
-              </button>
-            </div>
-
-            <div className="page-card mushaf-frame tasmee-stage">{renderMushafStage(true)}</div>
-
-            {suspected.length > 0 && (
-              <div className="rec-susp-list" role="status">
-                {suspected.map((m) => (
-                  <span key={m.id} className="rec-susp-chip">
-                    تنبيه محتمل: {ERROR_CLASS_LABELS[m.errorClass] ?? m.errorClass}
-                    {wordTextFor(m) ? ` «${wordTextFor(m)}»` : ''} — واصل وسيتأكد
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="recite-legend">
-              <span className="rec-err rec-err-wrong_word">كلمة خاطئة</span>
-              <span className="rec-err rec-err-omitted_word">كلمة منسية</span>
-              <span className="rec-err rec-err-added_word">كلمة زائدة</span>
-              <span className="rec-err rec-err-skipped_passage">مقطع متخطّى</span>
-            </div>
-
-            <button type="button" className="btn btn-danger big full" onClick={() => void stop()}>
-              <IconStop size={17} /> إنهاء الجلسة وعرض التقرير
-            </button>
-          </>
-        )}
-
-        {phase === 'done' && (
-          <>
-            <div className="test-score-bar">
-              <span>
-                سورة {chapterName(chapters, surah)} ({toArabicDigits(fromAyah)}–{toArabicDigits(toAyah)})
-              </span>
-              <strong>الأخطاء المؤكدة: {toArabicDigits(summary.length)}</strong>
-            </div>
-
-            {summary.length === 0 ? (
-              <div className="recite-clean">
-                <IconCheck size={20} /> ما شاء الله — تسميع متقن بلا أخطاء مؤكدة في هذه الجلسة!
-              </div>
-            ) : (
-              <ul className="recite-mistakes">
-                {summary.map((m) => (
-                  <li key={m.id}>
-                    <div className="mistake-info">
-                      <span className={`rec-err rec-err-${m.errorClass}`}>
-                        {ERROR_CLASS_LABELS[m.errorClass] ?? m.errorClass}
-                      </span>
-                      <span>
-                        الآية {toArabicDigits(m.location.ayah)} — الكلمة {toArabicDigits(m.location.word)}
-                        {wordTextFor(m) ? ` «${wordTextFor(m)}»` : ''}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-ghost sm"
-                      onClick={() =>
-                        player.play(
-                          ayahAudioUrl(surah, m.location.ayah, reciterId),
-                          `ayah:${surah}:${m.location.ayah}`,
-                          undefined,
-                          1,
-                          `تصحيح: سورة ${chapterName(chapters, surah)} • الآية ${toArabicDigits(m.location.ayah)}`
-                        )
-                      }
-                    >
-                      <IconPlay size={13} /> استماع للآية
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <div className="row" style={{ marginTop: 14 }}>
-              <button
-                type="button"
-                className="btn btn-primary"
+                className="btn btn-primary full"
                 onClick={() => {
                   setMarks(new Map());
                   setLiveMistakes([]);
@@ -567,30 +544,27 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
                   setPhase('setup');
                 }}
               >
-                <IconMic size={16} /> جلسة تسميع جديدة
+                <IconMic size={16} /> جلسة جديدة
               </button>
-            </div>
-          </>
-        )}
-      </section>
+            </>
+          )}
+        </section>
+      )}
 
       {sessions.length > 0 && (
         <section className="card">
-          <h3>سجل جلسات التسميع الأخيرة</h3>
+          <h3>آخر جلسات التسميع</h3>
           <div className="tasmee-history-list">
-            {sessions.slice(0, 8).map((s) => (
+            {sessions.slice(0, 6).map((s) => (
               <div key={s.id} className="tasmee-history-row">
                 <div>
                   <strong>
                     سورة {s.surahName} ({toArabicDigits(s.fromAyah)}–{toArabicDigits(s.toAyah)})
                   </strong>
-                  <span className="hint small">
-                    {' '}
-                    • {formatShortDateAr(s.createdAt)} • {s.blindMode ? 'تسميع غيبي' : 'تسميع بالنظر'}
-                  </span>
+                  <span className="hint small"> • {formatShortDateAr(s.createdAt)}</span>
                 </div>
                 <span className={s.mistakes === 0 ? 'status-chip done' : 'status-chip pending'}>
-                  {s.mistakes === 0 ? 'متقن بلا أخطاء' : `${toArabicDigits(s.mistakes)} أخطاء`}
+                  {s.mistakes === 0 ? 'متقن' : `${toArabicDigits(s.mistakes)} أخطاء`}
                 </span>
               </div>
             ))}
