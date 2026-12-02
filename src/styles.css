@@ -2943,3 +2943,27 @@ button {
   color: #5b3400;
   font-size: 14px;
 }
+
+/* تنبيهات الأخطاء المحتملة (suspected) — قبل التأكيد */
+.rec-word.rec-suspected {
+  background: rgba(217, 164, 65, 0.3);
+  outline: 1.5px dashed var(--gold);
+}
+.rec-susp-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.rec-susp-chip {
+  background: rgba(217, 164, 65, 0.16);
+  border: 1px dashed var(--gold);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.85em;
+}
+.free-rec-notes li.tentative {
+  border: 1px dashed var(--gold);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
