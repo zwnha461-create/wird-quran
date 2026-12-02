@@ -34,6 +34,7 @@ import {
   IconStop,
 } from './Icons';
 import TilawaStage, { type TilawaStageHandle } from './TilawaStage';
+import FreeRecitation from './FreeRecitation';
 
 interface Props {
   reciterId: string;
@@ -74,6 +75,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
   const [liveMistakes, setLiveMistakes] = useState<CheckerEvent[]>([]);
   const [summary, setSummary] = useState<CheckerEvent[]>([]);
   const [level, setLevel] = useState(0);
+  const [freeActive, setFreeActive] = useState(false);
 
   const stageRef = useRef<TilawaStageHandle | null>(null);
   const stageProgressRef = useRef({ model: 0, reference: 0, warmup: 0 });
@@ -173,6 +175,7 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
           if (ref && ref.surah === surah) {
             const idx = displayIndex(ref.surah, ref.ayah, ref.word);
             setCurrent({ ayah: ref.ayah, idx });
+            stageRef.current?.lockTo(ref.surah, ref.ayah);
             stageRef.current?.follow(ref.surah, ref.ayah, idx);
           }
         } else if (e.type === 'checker' && e.state === 'confirmed') {
@@ -308,7 +311,11 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
           </span>
         </div>
 
-        <TilawaStage ref={stageRef} exampleActive={phase === 'setup'} />
+        <TilawaStage ref={stageRef} exampleActive={phase === 'setup' && !freeActive} />
+
+        {phase === 'setup' && (
+          <FreeRecitation stageRef={stageRef} onActiveChange={setFreeActive} />
+        )}
 
         {phase === 'setup' && (
           <>

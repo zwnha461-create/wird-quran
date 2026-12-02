@@ -6,12 +6,21 @@ import { indexQuran, type QuranVerse } from '../tilawa/quran-words';
 // مدمجة هنا كجزء من بنية الموقع نفسه، لا موقعًا داخل موقع:
 // صفحات تُقلَّب وتُبحث وتستقر على موضعك، ومتابعة كلمة بكلمة على الصفحة نفسها.
 
+export interface AyahRef {
+  surah: number;
+  ayah: number;
+}
+
 export interface TilawaStageHandle {
   progress: (fraction: number) => void;
   beginSession: (surah: number, ayah: number) => void;
+  beginTake: () => void;
+  search: (refs: AyahRef[]) => void;
+  lockTo: (surah: number, ayah: number) => void;
   follow: (surah: number, ayah: number, word: number) => void;
   mark: (surah: number, ayah: number, word: number, on: boolean) => void;
   endSession: () => void;
+  endWithLit: (refs: AyahRef[]) => void;
 }
 
 interface Props {
@@ -83,6 +92,21 @@ const TilawaStage = forwardRef<TilawaStageHandle, Props>(({ exampleActive }, ref
       m.reading(true);
       void m.lock(m.index(surah, ayah));
     },
+    beginTake: () => {
+      sessionRef.current = true;
+      exampleRef.current?.stop();
+      mushafRef.current?.reading(true);
+    },
+    search: (refs) => {
+      const m = mushafRef.current;
+      if (!m || !refs.length) return;
+      m.search(refs.map((r) => m.index(r.surah, r.ayah)));
+    },
+    lockTo: (surah, ayah) => {
+      const m = mushafRef.current;
+      if (!m) return;
+      void m.lock(m.index(surah, ayah));
+    },
     follow: (surah, ayah, word) => mushafRef.current?.follow(surah, ayah, word),
     mark: (surah, ayah, word, on) => mushafRef.current?.mark(surah, ayah, word, on),
     endSession: () => {
@@ -91,6 +115,13 @@ const TilawaStage = forwardRef<TilawaStageHandle, Props>(({ exampleActive }, ref
       if (!m) return;
       m.reading(false);
       m.survey();
+    },
+    endWithLit: (refs) => {
+      sessionRef.current = false;
+      const m = mushafRef.current;
+      if (!m) return;
+      m.reading(false);
+      m.lit(refs.map((r) => m.index(r.surah, r.ayah)));
     },
   }));
 
