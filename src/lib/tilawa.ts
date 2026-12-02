@@ -54,6 +54,43 @@ export function getTilawa(onProgress?: (p: LoadProgress) => void): Promise<Tilaw
   return tilawaPromise;
 }
 
+/**
+ * تجهيز المايك داخل نقرة البدء مباشرة (منقول من تطبيق Tilawa المرجعي src/lib/mic.ts):
+ * يعمل قبل تحميل حزمة المحرك، لأن iOS Safari لا يقبل إلا صوتًا يُنشأ داخل إيماءة المستخدم.
+ * يعيد null عند غياب واجهة المايك — وحينها يُبلّغ listen() عن السبب.
+ */
+export function prepareMicLocal(): PreparedMicrophone | null {
+  if (typeof AudioContext === 'undefined' || !navigator.mediaDevices?.getUserMedia) return null;
+  const context = new AudioContext();
+  void context.resume().catch(() => {});
+  const stream = navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  stream.catch(() => {});
+  let released = false;
+  return {
+    context,
+    stream,
+    release() {
+      if (released) return;
+      released = true;
+      void stream.then(
+        (s) => s.getTracks().forEach((t) => t.stop()),
+        () => {}
+      );
+      void context.close().catch(() => {});
+    },
+  };
+}
+
+/** شرح الفئات الأربع كما في تطبيق Tilawa المرجعي (src/lib/explain.ts) بنصه العربي */
+export const TILAWA_EXPLAIN: Record<string, { label: string; text: string }> = {
+  wrong_word: { label: 'كلمة مختلفة', text: 'بدت الكلمة هنا مختلفة.' },
+  omitted_word: { label: 'كلمة ناقصة', text: 'يبدو أن هذه الكلمة سقطت.' },
+  added_word: { label: 'كلمة زائدة', text: 'يبدو أن كلمة زيدت هنا.' },
+  skipped_passage: { label: 'مقطع متخطّى', text: 'يبدو أن جزءًا من المقطع تُخطّي من هنا.' },
+};
+
 /** رسالة عربية مفهومة لأخطاء المايكروفون والمحرك */
 export function tilawaErrorMessage(err: unknown): string {
   const reason = (err as { reason?: string } | null)?.reason;
