@@ -7,13 +7,13 @@ export const BRAND = {
   /** الاسم الرئيسي الظاهر في الترويسة وبطاقات المشاركة */
   name: 'ورد القرآن',
   /** الوصف المختصر أسفل الاسم */
-  tagline: 'مصحف المدينة • التسميع والختمة',
+  tagline: 'سكون القراءة والختمة',
   /** نص التوقيع أسفل بطاقات الآيات المصدّرة كصور */
   cardWatermark: 'ورد القرآن',
   /** السمة الافتراضية عند أول زيارة */
   defaultTheme: 'light' as ThemeName,
-  /** لون الهوية الافتراضي: sapphire | emerald | amber | plum */
-  defaultAccent: 'sapphire' as AccentName,
+  /** لون الهوية الافتراضي: cedar | sapphire | amber | plum */
+  defaultAccent: 'cedar' as AccentName,
   /** رقم الإصدار الظاهر في الإعدادات */
-  version: '4.0',
+  version: '5.0',
 } as const;
