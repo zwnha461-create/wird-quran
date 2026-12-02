@@ -29,36 +29,6 @@ jobs:
         run: npm ci
       - name: Build production bundle
         run: npm run build
-      - name: Build Tilawa demo (original app, pinned commit)
-        run: |
-          git clone https://github.com/yazinsai/tilawa.git /tmp/tilawa
-          cd /tmp/tilawa
-          git checkout 175f8f4d821ecf7e33649a7ede4ede5b67647247
-          cd web/frontend
-          # Hosting patches only (the demo itself is untouched):
-          # 1) data files resolve relative to the bundle so the app works under /wird-quran/tilawa/
-          perl -pi -e 's{fetch\("/quran\.json"\)}{fetch(new URL("../quran.json", import.meta.url))}g' src/main.ts
-          perl -pi -e 's{fetch\("/field\.json"\)}{fetch(new URL("../field.json", import.meta.url))}g' src/field.ts
-          perl -pi -e 's{fetch\("/mushaf\.json"\)}{fetch(new URL("../mushaf.json", import.meta.url))}g; s{fetch\("/field\.json"\)}{fetch(new URL("../field.json", import.meta.url))}g; s{fetch\("/quran-text\.txt"\)}{fetch(new URL("../quran-text.txt", import.meta.url))}g' src/mushaf.ts
-          perl -pi -e 's{url\(/fonts/}{url(../fonts/}g' src/arabic-font.css
-          # 2) remove the upstream first-load cleanup: on this origin it would unregister
-          #    this site's own service worker and delete its caches
-          perl -0777 -pi -e 's/import \{ cleanupOldClient \} from "\.\/migrate";\n//; s/void cleanupOldClient\(\)\.then\(\(r\) => \{\n.*?\n\}\);\n//s' src/main.ts
-          # verify the patches landed; fail loudly otherwise
-          ! grep -q 'cleanupOldClient' src/main.ts
-          ! grep -rn 'fetch("/' src/ | grep -v 'blog/rss.xml'
-          cd /tmp/tilawa/packages/tilawa-core
-          npm ci
-          npm run build
-          cd /tmp/tilawa/web/frontend
-          npm ci
-          npx tsc -p tsconfig.app.json
-          VITE_TILAWA_ASSET_BASE=https://tilawa.dev/v2/ npx vite build --base=./
-      - name: Assemble Tilawa under /tilawa/
-        run: |
-          mkdir -p dist/tilawa
-          cp -r /tmp/tilawa/web/frontend/dist/ar /tmp/tilawa/web/frontend/dist/assets /tmp/tilawa/web/frontend/dist/fonts dist/tilawa/
-          cp /tmp/tilawa/web/frontend/dist/index.html /tmp/tilawa/web/frontend/dist/field.json /tmp/tilawa/web/frontend/dist/mushaf.json /tmp/tilawa/web/frontend/dist/quran.json /tmp/tilawa/web/frontend/dist/quran-text.txt /tmp/tilawa/web/frontend/dist/icon-192.png /tmp/tilawa/web/frontend/dist/icon-512.png dist/tilawa/
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
