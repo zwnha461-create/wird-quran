@@ -2869,3 +2869,77 @@ button {
   padding: 2px 11px;
 }
 .tilawa-stage-note[hidden] { display: none; }
+
+/* التلاوة الحرة (Tilawa) داخل قسم التسميع */
+.free-rec {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1.5px dashed var(--border, #d8d2c0);
+  border-radius: 16px;
+}
+.free-rec-head h4 { margin: 0 0 4px; }
+.free-rec-head p { margin: 0; }
+.free-rec-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: none;
+  border-radius: 999px;
+  padding: 13px 26px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: #1b29e0;
+  color: #fff;
+  width: fit-content;
+}
+.free-rec-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 10px 22px;
+  font-weight: 700;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  border: 1.5px solid var(--border, #d8d2c0);
+  width: fit-content;
+}
+.free-rec-status { margin: 0; font-weight: 600; }
+.free-rec-live {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.free-rec-live-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #e02424;
+  animation: rec-pulse 1.4s ease-in-out infinite;
+}
+.free-rec-notes h5 { margin: 4px 0 6px; }
+.free-rec-notes ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.free-rec-notes li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #ffd9a3;
+  color: #5b3400;
+  font-size: 14px;
+}
