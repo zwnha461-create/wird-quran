@@ -8,7 +8,7 @@ export const TOTAL_PAGES = 604;
 export const STORAGE_KEY = 'wird-quran-v1';
 
 export type ThemeName = 'light' | 'sepia' | 'dark' | 'oled';
-export type AccentName = 'sapphire' | 'emerald' | 'amber' | 'plum';
+export type AccentName = 'cedar' | 'sapphire' | 'amber' | 'plum';
 export type ReadingMode = 'phone' | 'ipad';
 export type WirdMode = 'random' | 'sequential';
 export type MushafFont = 'amiri' | 'scheherazade';
@@ -127,8 +127,8 @@ export function loadState(): AppState {
 }
 
 function mapLegacyAccent(raw: unknown): AccentName {
+  if (raw === 'cedar' || raw === 'emerald') return 'cedar';
   if (raw === 'sapphire' || raw === 'navy') return 'sapphire';
-  if (raw === 'emerald') return 'emerald';
   if (raw === 'amber' || raw === 'gold') return 'amber';
   if (raw === 'plum' || raw === 'burgundy') return 'plum';
   return BRAND.defaultAccent;
