@@ -407,7 +407,7 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
 
             <div className="recite-preview">
               {versesLoading && <div className="shimmer-block">جارٍ تحميل نص المقطع…</div>}
-              {!versesLoading && verses.length > 0 && renderText(false)}
+              {!versesLoading && verses.length > 0 && renderText(blindMode)}
               {!versesLoading && verses.length === 0 && (
                 <p className="hint danger">تعذّر تحميل نص هذا المقطع — تحقق من الاتصال.</p>
               )}
