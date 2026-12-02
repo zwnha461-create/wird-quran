@@ -1,59 +1,88 @@
-// ─── ورد القرآن — إدارة الحالة والتخزين المحلي والنسخ الاحتياطي ─────────────────
-// متوافق بالكامل مع بيانات الإصدار السابق (wird-quran-v1) بدون فقدان أي سجل.
+// ─── ورد القرآن v3 — إدارة الحالة والتخزين المحلي والنسخ الاحتياطي ─────────────
+// متوافق بالكامل مع بيانات الإصدارات السابقة (wird-quran-v1) بدون فقدان أي سجل.
 
-import { DEFAULT_RECITER_ID } from './quranMeta';
+import { BRAND } from '../config/brand';
+import { DEFAULT_RECITER_ID, type BookmarkSlotMeta, type HighlightColor } from './quranMeta';
 
 export const TOTAL_PAGES = 604;
 export const STORAGE_KEY = 'wird-quran-v1';
 
 export type ThemeName = 'light' | 'sepia' | 'dark' | 'oled';
+export type AccentName = 'emerald' | 'navy' | 'gold' | 'burgundy';
 export type ReadingMode = 'phone' | 'ipad';
 export type WirdMode = 'random' | 'sequential';
+export type MushafFont = 'amiri' | 'scheherazade';
+export type LineHeightMode = 'compact' | 'normal' | 'relaxed';
+export type BookmarkSlotId = BookmarkSlotMeta['id'];
 
 export interface Wird {
   id: string;
-  pages: number[]; // مرتبة تصاعديًا ومتتالية
-  drawnAt: string; // ISO
-  completedAt: string | null; // ISO عند الإتمام
+  pages: number[];
+  drawnAt: string;
+  completedAt: string | null;
 }
 
 export interface Favorite {
   id: string;
   page: number;
-  verseKey: string; // "34:50"
-  surahName: string; // اسم السورة بالعربية
+  verseKey: string;
+  surahName: string;
   ayahNumber: number;
   ayahText: string;
-  note: string; // ملاحظة تدبّر
+  note: string;
   createdAt: string;
 }
 
+export interface BookmarkEntry {
+  page: number;
+  verseKey?: string;
+  surahName?: string;
+  updatedAt: string;
+}
+
 export interface Settings {
-  pagesPerWird: number; // عدد صفحات الورد (افتراضي 4)
-  wirdMode: WirdMode; // عشوائي غير مكرر أو متسلسل
+  pagesPerWird: number;
+  wirdMode: WirdMode;
   theme: ThemeName;
-  readingMode: ReadingMode | null; // null = تلقائي حسب عرض الشاشة
-  fontScale: number; // 0.8 – 1.6
+  accent: AccentName;
+  readingMode: ReadingMode | null;
+  spreadView: boolean; // عرض صفحتين متقابلتين على الشاشات الواسعة
+  mushafFont: MushafFont;
+  lineHeight: LineHeightMode;
+  fontScale: number;
+  tajweed: boolean; // تلوين أحكام التجويد
   reciterId: string;
 }
 
 export interface AppState {
-  readPages: number[]; // أرقام الصفحات المقروءة
-  wirds: Wird[]; // كل الأوراد (المعلّق منها completedAt=null)
+  readPages: number[];
+  wirds: Wird[];
   favorites: Favorite[];
-  khatmaCount: number; // عدد الختمات المكتملة
-  bestStreak: number; // أطول سلسلة أيام متتالية
-  dailyMinutes: Record<string, number>; // دقائق القراءة حسب YYYY-MM-DD
+  bookmarks: Record<BookmarkSlotId, BookmarkEntry | null>;
+  highlights: Record<string, HighlightColor>;
+  recentPages: number[]; // آخر ١٠ صفحات تمت زيارتها
+  khatmaCount: number;
+  bestStreak: number;
+  dailyMinutes: Record<string, number>;
   settings: Settings;
+}
+
+export function defaultBookmarks(): Record<BookmarkSlotId, BookmarkEntry | null> {
+  return { wird: null, hifz: null, qiyam: null, tadabbur: null };
 }
 
 export function defaultSettings(): Settings {
   return {
     pagesPerWird: 4,
     wirdMode: 'random',
-    theme: 'light',
+    theme: BRAND.defaultTheme,
+    accent: BRAND.defaultAccent,
     readingMode: null,
+    spreadView: true,
+    mushafFont: 'amiri',
+    lineHeight: 'normal',
     fontScale: 1,
+    tajweed: false,
     reciterId: DEFAULT_RECITER_ID,
   };
 }
@@ -63,6 +92,9 @@ export function defaultState(): AppState {
     readPages: [],
     wirds: [],
     favorites: [],
+    bookmarks: defaultBookmarks(),
+    highlights: {},
+    recentPages: [],
     khatmaCount: 0,
     bestStreak: 0,
     dailyMinutes: {},
@@ -85,9 +117,22 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
   const base = defaultState();
   const rawSettings: Partial<Settings> = parsed.settings ?? {};
   const validThemes: ThemeName[] = ['light', 'sepia', 'dark', 'oled'];
+  const validAccents: AccentName[] = ['emerald', 'navy', 'gold', 'burgundy'];
+  const validFonts: MushafFont[] = ['amiri', 'scheherazade'];
+  const validLH: LineHeightMode[] = ['compact', 'normal', 'relaxed'];
+
   const theme: ThemeName = validThemes.includes(rawSettings.theme as ThemeName)
     ? (rawSettings.theme as ThemeName)
     : base.settings.theme;
+  const accent: AccentName = validAccents.includes(rawSettings.accent as AccentName)
+    ? (rawSettings.accent as AccentName)
+    : base.settings.accent;
+  const mushafFont: MushafFont = validFonts.includes(rawSettings.mushafFont as MushafFont)
+    ? (rawSettings.mushafFont as MushafFont)
+    : base.settings.mushafFont;
+  const lineHeight: LineHeightMode = validLH.includes(rawSettings.lineHeight as LineHeightMode)
+    ? (rawSettings.lineHeight as LineHeightMode)
+    : base.settings.lineHeight;
   const wirdMode: WirdMode = rawSettings.wirdMode === 'sequential' ? 'sequential' : 'random';
   const pagesPerWird =
     typeof rawSettings.pagesPerWird === 'number' && rawSettings.pagesPerWird >= 1 && rawSettings.pagesPerWird <= 20
@@ -106,6 +151,15 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
       : [],
     wirds: Array.isArray(parsed.wirds) ? parsed.wirds : [],
     favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
+    bookmarks: {
+      ...defaultBookmarks(),
+      ...(parsed.bookmarks && typeof parsed.bookmarks === 'object' ? parsed.bookmarks : {}),
+    },
+    highlights:
+      parsed.highlights && typeof parsed.highlights === 'object' ? { ...parsed.highlights } : {},
+    recentPages: Array.isArray(parsed.recentPages)
+      ? parsed.recentPages.filter((n) => typeof n === 'number' && n >= 1 && n <= TOTAL_PAGES).slice(0, 10)
+      : [],
     khatmaCount: typeof parsed.khatmaCount === 'number' && parsed.khatmaCount >= 0 ? parsed.khatmaCount : 0,
     bestStreak: typeof parsed.bestStreak === 'number' && parsed.bestStreak >= 0 ? parsed.bestStreak : 0,
     dailyMinutes:
@@ -114,9 +168,14 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
       pagesPerWird,
       wirdMode,
       theme,
+      accent,
       readingMode:
         rawSettings.readingMode === 'phone' || rawSettings.readingMode === 'ipad' ? rawSettings.readingMode : null,
+      spreadView: typeof rawSettings.spreadView === 'boolean' ? rawSettings.spreadView : true,
+      mushafFont,
+      lineHeight,
       fontScale,
+      tajweed: typeof rawSettings.tajweed === 'boolean' ? rawSettings.tajweed : false,
       reciterId: typeof rawSettings.reciterId === 'string' ? rawSettings.reciterId : DEFAULT_RECITER_ID,
     },
   };
@@ -129,7 +188,7 @@ export function saveState(state: AppState): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // مساحة التخزين ممتلئة أو محظورة — نتجاهل بهدوء
+    // مساحة التخزين ممتلئة أو محظورة
   }
 }
 
@@ -137,7 +196,7 @@ export function exportBackupJson(state: AppState): string {
   return JSON.stringify(
     {
       app: 'wird-quran',
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       data: state,
       qiyam: loadQiyamPosition(),
@@ -170,7 +229,6 @@ export function uid(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 
-/** مفتاح اليوم المحلي بصيغة YYYY-MM-DD */
 export function dayKey(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -178,12 +236,10 @@ export function dayKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-/** الورد المعلّق الحالي (إن وجد) */
 export function pendingWird(state: AppState): Wird | null {
   return state.wirds.find((w) => w.completedAt === null) ?? null;
 }
 
-/** أيام إتمام الأوراد (مجموعة مفاتيح أيام) */
 export function completedDaySet(state: AppState): Set<string> {
   const set = new Set<string>();
   for (const w of state.wirds) {
@@ -192,7 +248,11 @@ export function completedDaySet(state: AppState): Set<string> {
   return set;
 }
 
-/** خريطة الأوراد المكتملة حسب اليوم YYYY-MM-DD */
+export function hasReadToday(state: AppState): boolean {
+  const today = dayKey(new Date());
+  return completedDaySet(state).has(today) || (state.dailyMinutes[today] ?? 0) > 0;
+}
+
 export function wirdsByDay(state: AppState): Map<string, Wird[]> {
   const map = new Map<string, Wird[]>();
   for (const w of state.wirds) {
@@ -205,7 +265,6 @@ export function wirdsByDay(state: AppState): Map<string, Wird[]> {
   return map;
 }
 
-/** سلسلة الأيام المتتالية المنتهية اليوم أو أمس */
 export function computeStreak(state: AppState): number {
   const days = completedDaySet(state);
   if (days.size === 0) return 0;
@@ -223,15 +282,22 @@ export function computeStreak(state: AppState): number {
   return streak;
 }
 
-/** إجمالي دقائق القراءة المسجّلة */
 export function totalReadingMinutes(state: AppState): number {
   return Object.values(state.dailyMinutes).reduce((sum, m) => sum + (Number.isFinite(m) ? m : 0), 0);
 }
 
-/**
- * سحب صفحات متتالية من الصفحات غير المقروءة فقط.
- * يدعم الوضع العشوائي (الافتراضي) والوضع المتسلسل من أول صفحة غير مقروءة.
- */
+/** تقدير الحسنات بناءً على متوسط حروف صفحة مصحف المدينة (~٥٣٥ حرفًا × ١٠ حسنات) */
+export function estimatedHasanat(state: AppState): number {
+  const totalPagesRead = state.readPages.length + state.khatmaCount * TOTAL_PAGES;
+  return totalPagesRead * 5350;
+}
+
+export function formatCompactAr(n: number): string {
+  if (n >= 1_000_000) return `${toArabicDigits((n / 1_000_000).toFixed(1))} مليون`;
+  if (n >= 1_000) return `${toArabicDigits(Math.round(n / 1_000))} ألف`;
+  return toArabicDigits(n);
+}
+
 export function drawPages(state: AppState, count: number, modeOverride?: WirdMode): number[] {
   const mode = modeOverride ?? state.settings.wirdMode;
   const reserved = new Set<number>();
@@ -268,7 +334,12 @@ export function drawPages(state: AppState, count: number, modeOverride?: WirdMod
   return unread.slice(0, n);
 }
 
-/** ─── مصحف القيام: ١٢١ ورقة، كل ورقة ٥ صفحات مدينة متتالية (الأخيرة ٤) ─── */
+export function pushRecentPage(prev: number[], page: number): number[] {
+  const filtered = prev.filter((p) => p !== page);
+  return [page, ...filtered].slice(0, 10);
+}
+
+/** ─── مصحف القيام ─── */
 export const QIYAM_TOTAL_SHEETS = 121;
 export const QIYAM_PAGES_PER_SHEET = 5;
 export const QIYAM_STORAGE_KEY = 'wird-quran-qiyam-v1';
@@ -307,11 +378,10 @@ export function saveQiyamPosition(pos: QiyamPosition): void {
   try {
     localStorage.setItem(QIYAM_STORAGE_KEY, JSON.stringify(pos));
   } catch {
-    // نتجاهل بهدوء
+    // تجاهل
   }
 }
 
-/** نطاق صفحات الورد كنص: «الصفحات ٤٣٤ – ٤٣٧» */
 export function pageRangeLabel(pages: number[]): string {
   if (pages.length === 0) return '';
   const sorted = [...pages].sort((a, b) => a - b);

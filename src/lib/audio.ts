@@ -1,9 +1,10 @@
-// ─── محرك الصوت الاحترافي ──────────────────────────────────────────────────────
-// - نقر الكلمة: نطق الكلمة الواحدة من Quran.com كلمة-بكلمة (بناءً على موضع الكلمة)
-// - نقر رقم الآية / التلاوة: تلاوة الآية كاملة بصوت القارئ المختار من EveryAyah
+// ─── محرك الصوت الاحترافي v3 ───────────────────────────────────────────────────
+// يدعم ١٨ قارئًا، سرعات دقيقة 0.5×–2×، فاصل صمت للترديد، الإيقاف المؤقت، والتحميل المسبق.
 
 import { WORD_AUDIO_BASE, wordAudioPath } from './api';
 import { getReciter } from './quranMeta';
+
+export const PLAYBACK_SPEEDS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2];
 
 export function wordAudioUrl(chapterId: number, verseNumber: number, position: number): string {
   return WORD_AUDIO_BASE + wordAudioPath(chapterId, verseNumber, position);
@@ -19,6 +20,7 @@ export function ayahAudioUrl(chapterId: number, verseNumber: number, reciterId =
 export interface AudioSnapshot {
   key: string | null;
   paused: boolean;
+  waitingSilence: boolean;
   label: string;
   rate: number;
 }
@@ -29,10 +31,12 @@ type StateListener = (snap: AudioSnapshot) => void;
 class AudioPlayer {
   private audio: HTMLAudioElement | null = null;
   private preloaded: HTMLAudioElement | null = null;
+  private silenceTimer: number | null = null;
   private endListener: EndListener | null = null;
   private listeners = new Set<StateListener>();
   currentKey: string | null = null;
   paused = false;
+  waitingSilence = false;
   label = '';
   rate = 1;
 
@@ -46,6 +50,7 @@ class AudioPlayer {
     return {
       key: this.currentKey,
       paused: this.paused,
+      waitingSilence: this.waitingSilence,
       label: this.label,
       rate: this.rate,
     };
@@ -67,7 +72,8 @@ class AudioPlayer {
     }
   }
 
-  play(url: string, key: string, onEnded?: EndListener, rate = 1, label = ''): void {
+  /** تشغيل مقطع صوتي مع خيار فاصل صمت بالثواني بعد الانتهاء للترديد والحفظ */
+  play(url: string, key: string, onEnded?: EndListener, rate = 1, label = '', pauseAfterSec = 0): void {
     this.stop(false);
     const audio = this.preloaded && this.preloaded.src === url ? this.preloaded : new Audio(url);
     this.preloaded = null;
@@ -75,25 +81,41 @@ class AudioPlayer {
     this.audio = audio;
     this.currentKey = key;
     this.paused = false;
+    this.waitingSilence = false;
     this.rate = rate;
     this.label = label;
     this.endListener = onEnded ?? null;
     this.emit();
 
-    audio.onended = () => {
-      if (this.audio === audio) {
+    const finish = () => {
+      if (this.audio !== audio) return;
+      const cb = this.endListener;
+      this.endListener = null;
+      if (pauseAfterSec > 0 && cb) {
+        this.waitingSilence = true;
+        this.emit();
+        this.silenceTimer = window.setTimeout(() => {
+          this.silenceTimer = null;
+          this.waitingSilence = false;
+          this.currentKey = null;
+          this.emit();
+          cb();
+        }, pauseAfterSec * 1000);
+      } else {
         this.currentKey = null;
         this.paused = false;
-        const cb = this.endListener;
-        this.endListener = null;
+        this.waitingSilence = false;
         this.emit();
         cb?.();
       }
     };
+
+    audio.onended = finish;
     audio.onerror = () => {
       if (this.audio === audio) {
         this.currentKey = null;
         this.paused = false;
+        this.waitingSilence = false;
         const cb = this.endListener;
         this.endListener = null;
         this.emit();
@@ -127,6 +149,10 @@ class AudioPlayer {
   }
 
   stop(notify = true): void {
+    if (this.silenceTimer !== null) {
+      window.clearTimeout(this.silenceTimer);
+      this.silenceTimer = null;
+    }
     if (this.audio) {
       this.audio.onended = null;
       this.audio.onerror = null;
@@ -136,13 +162,10 @@ class AudioPlayer {
     }
     this.currentKey = null;
     this.paused = false;
+    this.waitingSilence = false;
     this.label = '';
     this.endListener = null;
     if (notify) this.emit();
-  }
-
-  isPlaying(key: string): boolean {
-    return this.currentKey === key && !this.paused;
   }
 }
 
