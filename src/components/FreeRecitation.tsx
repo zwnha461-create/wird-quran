@@ -46,6 +46,7 @@ export default function FreeRecitation({ stageRef, onActiveChange }: Props) {
   const [place, setPlace] = useState('');
   const [hint, setHint] = useState('اقرأ بضع كلمات، وسيعرف تلاوة موضعك.');
   const [notes, setNotes] = useState<CheckerEvent[]>([]);
+  const [tentativeIds, setTentativeIds] = useState<ReadonlySet<string>>(new Set());
   const [summary, setSummary] = useState('');
 
   const chaptersRef = useRef<ChapterInfo[]>([]);
@@ -84,12 +85,25 @@ export default function FreeRecitation({ stageRef, onActiveChange }: Props) {
       if (e.type === 'checker') {
         if (!(e.errorClass in TILAWA_EXPLAIN)) return;
         const idx = displayIndex(e.location.surah, e.location.ayah, e.location.word);
-        if (e.state === 'confirmed') {
+        if (e.state === 'suspected') {
+          setNotes((prev) => [...prev.filter((n) => n.id !== e.id), e]);
+          setTentativeIds((prev) => new Set(prev).add(e.id));
+        } else if (e.state === 'confirmed') {
           stage?.mark(e.location.surah, e.location.ayah, idx, true);
           setNotes((prev) => [...prev.filter((n) => n.id !== e.id), e]);
-        } else if (e.state === 'resolved') {
+          setTentativeIds((prev) => {
+            const n = new Set(prev);
+            n.delete(e.id);
+            return n;
+          });
+        } else if (e.state === 'resolved' || e.state === 'uncertain') {
           stage?.mark(e.location.surah, e.location.ayah, idx, false);
           setNotes((prev) => prev.filter((n) => n.id !== e.id));
+          setTentativeIds((prev) => {
+            const n = new Set(prev);
+            n.delete(e.id);
+            return n;
+          });
         }
         return;
       }
@@ -142,10 +156,11 @@ export default function FreeRecitation({ stageRef, onActiveChange }: Props) {
         return;
       }
       setView('mic-pending');
-      const session = tilawa.startFreeRecitation();
+      const session = tilawa.startFreeRecitation({ minConfidence: 0.35 });
       eventsRef.current = [];
       shownRef.current = false;
       setNotes([]);
+      setTentativeIds(new Set());
       setLiveTitle('جارٍ الاستماع');
       setPlace('');
       setHint('اقرأ بضع كلمات، وسيعرف تلاوة موضعك.');
@@ -334,8 +349,9 @@ export default function FreeRecitation({ stageRef, onActiveChange }: Props) {
           <h5>تستحق المراجعة</h5>
           <ol>
             {notes.map((m) => (
-              <li key={m.id}>
+              <li key={m.id} className={tentativeIds.has(m.id) ? 'tentative' : undefined}>
                 <strong>
+                  {tentativeIds.has(m.id) ? 'احتمال: ' : ''}
                   {TILAWA_EXPLAIN[m.errorClass]?.label} · {m.location.surah}:{m.location.ayah}
                 </strong>
                 <span>{TILAWA_EXPLAIN[m.errorClass]?.text}</span>
