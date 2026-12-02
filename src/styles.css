@@ -2743,3 +2743,296 @@ button {
   .rec-live-dot { animation: none; }
   .rec-word { transition: none; }
 }
+
+/* ─── قسم التسميع (نسخة تجربة Tilawa الأصلية) ─── */
+.tsm {
+  --tsm-blue: #1b29e0;
+  --tsm-deep: #0a1470;
+  --tsm-heat: #ffb454;
+  --tsm-heat-bg: #ffd9a3;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tsm-title {
+  font-size: 1.45rem;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
+.tsm-stage {
+  position: relative;
+  background: linear-gradient(160deg, #2636ec, var(--tsm-blue) 55%, #141fb4);
+  color: #fff;
+  border-radius: 22px;
+  padding: 52px 20px 26px;
+  min-height: 380px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgba(27, 41, 224, 0.25);
+}
+.tsm-status {
+  position: absolute;
+  top: 14px;
+  inset-inline-end: 18px;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+.tsm-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.tsm-layer-center {
+  align-items: center;
+  text-align: center;
+}
+.tsm-stage-note {
+  font-size: 1.1rem;
+  font-weight: 600;
+  opacity: 0.9;
+}
+.tsm-place-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-height: 28px;
+}
+.tsm-tag {
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 2px 11px;
+}
+.tsm-place {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.tsm-chip {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tsm-deep);
+  background: var(--tsm-heat);
+  border-radius: 999px;
+  padding: 2px 11px;
+}
+.tsm-level {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 28px;
+  margin-inline-start: auto;
+}
+.tsm-level span {
+  width: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.25);
+  transition: background 0.1s, height 0.1s;
+}
+.tsm-level span:nth-child(1) { height: 8px; }
+.tsm-level span:nth-child(2) { height: 13px; }
+.tsm-level span:nth-child(3) { height: 18px; }
+.tsm-level span:nth-child(4) { height: 23px; }
+.tsm-level span:nth-child(5) { height: 28px; }
+.tsm-level span.on { background: #fff; }
+.tsm-verse-wrap {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  max-height: 46vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.tsm-verse-wrap::-webkit-scrollbar { display: none; }
+.tsm-verse {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 0 0.22em;
+  font-family: 'Amiri Quran', 'Amiri', serif;
+  font-size: clamp(30px, 7vw, 56px);
+  line-height: 1.95;
+  text-align: center;
+  margin: 0;
+}
+.tsm-verse[data-len='m'] { font-size: clamp(26px, 5.2vw, 44px); }
+.tsm-verse[data-len='l'] { font-size: clamp(22px, 3.8vw, 34px); }
+.tsm-verse .word,
+.tsm-verse .ayah-number {
+  opacity: 0.32;
+  border-radius: 0.16em;
+  padding: 0 0.1em;
+  transition: opacity 0.25s, background-color 0.18s, color 0.18s;
+}
+.tsm-verse .ayah-number { padding: 0; }
+.tsm-verse .word.said,
+.tsm-verse .ayah-number.said { opacity: 1; }
+.tsm-verse .word.current { opacity: 1; background: #fff; color: var(--tsm-blue); }
+.tsm-verse .word.mark { opacity: 1; color: var(--tsm-heat); }
+.tsm-verse .word.mark.current { background: var(--tsm-heat); color: var(--tsm-deep); }
+.tsm-verse.adrift { opacity: 0.35; }
+.tsm-hint {
+  font-size: 1.05rem;
+  font-weight: 500;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 6px 16px;
+  margin: 0;
+}
+.tsm-notes-wrap { padding-top: 2px; }
+.tsm-notes-title { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+.tsm-notes {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.tsm-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--tsm-heat-bg);
+  color: #5b3400;
+  max-width: 100%;
+}
+.tsm-note-head {
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tsm-note-word { font-family: 'Amiri Quran', 'Amiri', serif; font-size: 20px; line-height: 1.5; }
+.tsm-note-text { font-size: 14px; line-height: 1.4; }
+.tsm-dock { padding-top: 2px; }
+.tsm-view { display: grid; gap: 14px; }
+.tsm-view-live {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tsm-primary,
+.tsm-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 999px;
+  padding: 13px 26px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+  width: fit-content;
+}
+.tsm-primary { background: var(--tsm-blue); color: #fff; }
+.tsm-primary:hover { background: #1622b8; }
+.tsm-secondary {
+  background: transparent;
+  color: var(--text, inherit);
+  border: 1.5px solid var(--border, #c9c2ae);
+}
+.tsm-secondary:disabled { opacity: 0.5; cursor: default; }
+.tsm-demo-note,
+.tsm-copy { opacity: 0.8; margin: 0; }
+.tsm-state { display: grid; gap: 10px; }
+.tsm-state h3 { margin: 0; }
+.tsm-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tsm-progress-track {
+  flex: 1;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-muted, #eee7d6);
+  overflow: hidden;
+}
+.tsm-progress-track > div {
+  height: 100%;
+  background: var(--tsm-blue);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+.tsm-error-detail { color: #b3261e; margin: 0; font-size: 0.9rem; }
+.tsm-live {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tsm-live-mic {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--tsm-blue);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  animation: rec-pulse 1.6s ease-in-out infinite;
+}
+.tsm-live-text { display: flex; flex-direction: column; }
+.tsm-live-text span { opacity: 0.75; font-size: 0.9rem; }
+.tsm-stop-icon {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: #e02424;
+  display: inline-block;
+}
+.tsm-summary { font-size: 1.05rem; font-weight: 600; margin: 0; }
+.tsm-strip { display: grid; gap: 10px; }
+.tsm-disclosure {
+  border: 1px solid var(--border, #e3dcc8);
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.tsm-disclosure summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.tsm-passage-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.tsm-passage-form p { margin: 0; opacity: 0.85; }
+.tsm-passage-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.tsm-passage-form select,
+.tsm-passage-form input {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e3dcc8);
+  background: var(--surface, transparent);
+  color: inherit;
+  font: inherit;
+}
+.tsm-passage-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.tsm-tech { margin: 10px 0 0; display: grid; gap: 8px; }
+.tsm-tech > div { display: flex; gap: 10px; flex-wrap: wrap; }
+.tsm-tech dt { font-weight: 700; min-width: 90px; }
+.tsm-tech dd { margin: 0; opacity: 0.85; }
+.tsm-scope { opacity: 0.75; margin: 0; }

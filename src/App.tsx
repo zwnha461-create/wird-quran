@@ -8,6 +8,7 @@ import SettingsView from './components/SettingsView';
 import QiyamView from './components/QiyamView';
 import JuzMap from './components/JuzMap';
 import HistoryView from './components/HistoryView';
+import TasmeeView from './components/TasmeeView';
 import AyahCardModal, { type ShareableAyah } from './components/AyahCardModal';
 import {
   BrandEmblem,
@@ -17,6 +18,7 @@ import {
   IconFlame,
   IconHistory,
   IconHome,
+  IconMic,
   IconMoon,
   IconPlay,
   IconSettings,
@@ -58,7 +60,7 @@ import { fetchChapters, chapterName, type ApiVerse } from './lib/api';
 import { ayahAudioUrl, player } from './lib/audio';
 import { QUICK_SURAHS, getVerseOfTheDay, type HighlightColor } from './lib/quranMeta';
 
-type Tab = 'home' | 'qiyam' | 'history' | 'favorites' | 'settings';
+type Tab = 'home' | 'qiyam' | 'tasmee' | 'history' | 'favorites' | 'settings';
 
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState());
@@ -407,6 +409,7 @@ export default function App() {
   const navItems: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
     { id: 'home', label: 'اليوم', icon: <IconHome size={19} /> },
     { id: 'qiyam', label: 'المصحف', icon: <IconBookOpen size={19} /> },
+    { id: 'tasmee', label: 'التسميع', icon: <IconMic size={19} /> },
     { id: 'history', label: 'الإنجاز', icon: <IconHistory size={19} /> },
     {
       id: 'favorites',
@@ -698,6 +701,12 @@ export default function App() {
               onTrackMinute={trackMinute}
               onNotify={notify}
             />
+          </main>
+        )}
+
+        {tab === 'tasmee' && (
+          <main className="content">
+            <TasmeeView />
           </main>
         )}
 
