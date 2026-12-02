@@ -2831,3 +2831,41 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* مسرح المصحف المتحرك (Tilawa) — مدمج في قسم التسميع */
+.tilawa-stage {
+  position: relative;
+  height: min(60svh, 580px);
+  min-height: 430px;
+  margin-top: 6px;
+}
+.tilawa-stage-mount {
+  position: absolute;
+  inset: 0;
+}
+.tilawa-stage-top {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px;
+  pointer-events: none;
+  min-height: 28px;
+}
+.tilawa-stage-status {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.tilawa-stage-note {
+  font-size: 13px;
+  font-weight: 700;
+  background: #ffb454;
+  color: #0a1470;
+  border-radius: 999px;
+  padding: 2px 11px;
+}
+.tilawa-stage-note[hidden] { display: none; }
