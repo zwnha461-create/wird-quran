@@ -4,19 +4,26 @@
  * worker can't draw text (no OffscreenCanvas or no fonts in workers); the main thread draws pages itself then.
  */
 
-const fontUrl = new URL("../tilawa-data/amiri-quran.woff2", self.location.href).href;
 import { FONT, inkPage, layoutPage, type Ayah, type Printed } from "./page";
 
-export type PageRequest = { id: number; page: number; ayahs: Ayah[] | null; head: [string, string]; printed: Printed | null; next: string; scale: number; bare: boolean };
+export type PageRequest = { id: number; page: number; ayahs: Ayah[] | null; head: [string, string]; printed: Printed | null; next: string; scale: number; bare: boolean; fontUrl?: string };
 
-const ready = (async () => {
-  const fonts = (self as unknown as { fonts?: FontFaceSet }).fonts;
-  if (typeof OffscreenCanvas === "undefined" || !fonts) throw new Error("unsupported");
-  fonts.add(await new FontFace(FONT.replace(/"/g, ""), `url(${fontUrl})`).load());
-})();
+let readyPromise: Promise<void> | null = null;
+function ensureFont(customUrl?: string): Promise<void> {
+  if (!readyPromise) {
+    readyPromise = (async () => {
+      const fonts = (self as unknown as { fonts?: FontFaceSet }).fonts;
+      if (typeof OffscreenCanvas === "undefined" || !fonts) throw new Error("unsupported");
+      const url = customUrl ?? new URL("../tilawa-data/amiri-quran.woff2", self.location.href).href;
+      fonts.add(await new FontFace(FONT.replace(/"/g, ""), `url(${url})`).load());
+    })();
+  }
+  return readyPromise;
+}
 
 self.onmessage = async (e: MessageEvent<PageRequest>) => {
-  const { id, page, ayahs, head, printed, next, scale, bare } = e.data;
+  const { id, page, ayahs, head, printed, next, scale, bare, fontUrl } = e.data;
+  const ready = ensureFont(fontUrl);
   try {
     await ready;
   } catch {
