@@ -27,17 +27,17 @@ interface Props {
 }
 
 const THEMES: { id: ThemeName; label: string; bg: string; accent: string }[] = [
-  { id: 'light', label: 'نهاري عاجي', bg: '#faf7f0', accent: '#0f5132' },
-  { id: 'sepia', label: 'ورقي دافئ', bg: '#f4ead2', accent: '#8c6919' },
-  { id: 'dark', label: 'قيام ليلي', bg: '#151b18', accent: '#38b27a' },
-  { id: 'oled', label: 'أسود OLED', bg: '#070908', accent: '#45c78b' },
+  { id: 'light', label: 'حرير أندلسي', bg: '#f7f5f0', accent: '#16365c' },
+  { id: 'sepia', label: 'مخطوطة قرطبة', bg: '#efe7d8', accent: '#8a611c' },
+  { id: 'dark', label: 'ليلة الياقوت', bg: '#0c131f', accent: '#5b9bf0' },
+  { id: 'oled', label: 'قيام صامت OLED', bg: '#05070b', accent: '#6ba8ff' },
 ];
 
 const ACCENTS: { id: AccentName; label: string; color: string }[] = [
+  { id: 'sapphire', label: 'ياقوت ملكي', color: '#16365c' },
   { id: 'emerald', label: 'زمرد المدينة', color: '#0f5132' },
-  { id: 'navy', label: 'كحلي ملكي', color: '#1b3b6f' },
-  { id: 'gold', label: 'ذهبي أندلسي', color: '#9c7316' },
-  { id: 'burgundy', label: 'عنّابي', color: '#7f1d3a' },
+  { id: 'amber', label: 'عنبر ذهبي', color: '#9a6d16' },
+  { id: 'plum', label: 'عقيق أرجواني', color: '#6b2149' },
 ];
 
 export default function SettingsView({ state, onChange, onImport, onResetAll, onNotify }: Props) {

@@ -10,7 +10,7 @@ import { displayIndex, splitDisplayWords } from '../lib/quranWords';
 import {
   ERROR_CLASS_LABELS,
   getTilawa,
-  loadTilawaModule,
+  prepareMicLocal,
   tilawaErrorMessage,
   type CheckerEvent,
   type Microphone,
@@ -18,7 +18,7 @@ import {
   type TilawaSession,
 } from '../lib/tilawa';
 import { toArabicDigits } from '../lib/store';
-import { IconClose, IconMic, IconStop } from './Icons';
+import { IconClose, IconEye, IconEyeOff, IconMic, IconStop } from './Icons';
 
 export interface PassageSegment {
   surah: number;
@@ -26,7 +26,6 @@ export interface PassageSegment {
   toAyah: number;
 }
 
-/** تقسيم صفحات محمّلة إلى مقاطع متصلة داخل سورة واحدة (تصلح لجلسة تسميع) */
 export function segmentsFromPages(datas: (PageData | null | undefined)[]): PassageSegment[] {
   const segs: PassageSegment[] = [];
   for (const d of datas) {
@@ -62,6 +61,7 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
   const [surah, setSurah] = useState(first?.surah ?? 1);
   const [fromAyah, setFromAyah] = useState(first?.fromAyah ?? 1);
   const [toAyah, setToAyah] = useState(first?.toAyah ?? 7);
+  const [blindMode, setBlindMode] = useState(false);
   const [verses, setVerses] = useState<ApiVerse[]>([]);
   const [versesLoading, setVersesLoading] = useState(false);
   const [phase, setPhase] = useState<Phase>('setup');
@@ -76,7 +76,6 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
   const [summary, setSummary] = useState<CheckerEvent[]>([]);
   const [level, setLevel] = useState(0);
 
-  const modRef = useRef<Awaited<ReturnType<typeof loadTilawaModule>> | null>(null);
   const sessionRef = useRef<TilawaSession | null>(null);
   const micRef = useRef<Microphone | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
@@ -84,21 +83,16 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
   const aliveRef = useRef(true);
 
   const chapter = chapters.find((c) => c.id === surah);
-  const maxAyah = chapter?.verses_count ?? 999;
+  const maxAyah = chapter?.verses_count ?? 286;
 
-  // تجهيز وحدة المحرك (الكود فقط) فور فتح النافذة حتى تنجح نقرة البدء على iOS
   useEffect(() => {
     aliveRef.current = true;
-    loadTilawaModule()
-      .then((m) => {
-        modRef.current = m;
-      })
-      .catch(() => undefined);
     return () => {
       aliveRef.current = false;
       unsubRef.current?.();
       if (micRef.current) void micRef.current.stop().catch(() => undefined);
       sessionRef.current?.dispose();
+      sessionRef.current = null;
     };
   }, []);
 
@@ -110,27 +104,23 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // جلب نص المقطع المختار للعرض والمعاينة
   useEffect(() => {
     if (phase === 'reciting' || phase === 'loading') return;
-    let cancelled = false;
+    const ctrl = new AbortController();
     setVersesLoading(true);
-    fetchVerseRange(surah, Math.max(1, fromAyah), Math.max(fromAyah, toAyah))
+    fetchVerseRange(surah, Math.max(1, fromAyah), Math.max(fromAyah, toAyah), ctrl.signal)
       .then((vs) => {
-        if (!cancelled) setVerses(vs);
+        if (!ctrl.signal.aborted) setVerses(vs);
       })
       .catch(() => {
-        if (!cancelled) setVerses([]);
+        if (!ctrl.signal.aborted) setVerses([]);
       })
       .finally(() => {
-        if (!cancelled) setVersesLoading(false);
+        if (!ctrl.signal.aborted) setVersesLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => ctrl.abort();
   }, [surah, fromAyah, toAyah, phase]);
 
-  // تمرير تلقائي للكلمة الجارية
   useEffect(() => {
     if (!current || phase !== 'reciting') return;
     const el = textRef.current?.querySelector(`[data-rec="${current.ayah}:${current.idx}"]`);
@@ -143,17 +133,11 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
     setToAyah(s.toAyah);
   };
 
+  // استخدام prepareMicLocal فورًا داخل نقرة المستخدم بدون انتظار تحميل الوحدة (إصلاح iOS Safari)
   const start = () => {
-    const mod = modRef.current;
-    if (!mod) {
-      setError('المحرك ما زال يُجهَّز — انتظر لحظة ثم حاول مجددًا.');
-      return;
-    }
-    let prepared: PreparedMicrophone;
-    try {
-      prepared = mod.prepareMicrophone();
-    } catch (e) {
-      setError(tilawaErrorMessage(e));
+    const prepared = prepareMicLocal();
+    if (!prepared) {
+      setError('لا يوجد مايكروفون متاح أو الرابط غير آمن (HTTPS).');
       return;
     }
     void run(prepared);
@@ -181,6 +165,7 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
         return;
       }
       setVerses(vs);
+      sessionRef.current?.dispose();
       const session = tilawa.startMemorization(
         { surah, fromAyah, toAyah },
         { confirm: { after: 'next-word' } }
@@ -242,6 +227,8 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
     setSummary(s ? s.mistakes() : liveMistakes);
     unsubRef.current?.();
     unsubRef.current = null;
+    s?.dispose();
+    sessionRef.current = null;
     setPhase('done');
   };
 
@@ -268,10 +255,12 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
                 current &&
                 (v.verse_number < current.ayah ||
                   (v.verse_number === current.ayah && i < current.idx));
+              const isHidden = interactive && blindMode && !passed && !isCurrent && !mark;
               const cls = [
                 'rec-word',
                 passed ? 'passed' : '',
                 isCurrent ? 'current' : '',
+                isHidden ? 'rec-hidden' : '',
                 mark ? `rec-err rec-err-${mark}` : '',
               ]
                 .filter(Boolean)
@@ -299,9 +288,9 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
               <IconMic size={19} />
             </span>
             <div>
-              <h3>التسميع والمتابعة</h3>
+              <h3>التسميع والمتابعة السريعة</h3>
               <span className="hint small">
-                اقرأ بصوتك — أتابعك كلمة كلمة وأكشف أخطاء الحفظ، وكل ذلك على جهازك فقط
+                اتلُ بصوتك — متابعة كلمة بكلمة وكشف أخطاء الحفظ على جهازك فقط
               </span>
             </div>
           </div>
@@ -385,6 +374,18 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
               </label>
             </div>
 
+            <div className="tasmee-mode-bar">
+              <span>إخفاء النص أثناء التسميع (غيبي)</span>
+              <button
+                type="button"
+                className={blindMode ? 'btn btn-primary sm' : 'btn btn-ghost sm'}
+                onClick={() => setBlindMode((v) => !v)}
+              >
+                {blindMode ? <IconEyeOff size={14} /> : <IconEye size={14} />}
+                {blindMode ? 'مخفي' : 'ظاهر'}
+              </button>
+            </div>
+
             <div className="recite-preview">
               {versesLoading && <div className="shimmer-block">جارٍ تحميل نص المقطع…</div>}
               {!versesLoading && verses.length > 0 && renderText(false)}
@@ -394,11 +395,6 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
             </div>
 
             {error && <p className="hint danger">{error}</p>}
-
-            <p className="hint small">
-              أول مرة فقط يُنزَّل نموذج التتبّع (نحو ٢٥–٦٨ MB حسب جهازك) ثم يُحفَظ للجلسات
-              التالية. صوتك لا يغادر جهازك إطلاقًا.
-            </p>
 
             <div className="modal-actions">
               <button
@@ -424,7 +420,6 @@ export default function RecitationModal({ chapters, segments, onClose }: Props) 
                 style={{ width: `${Math.round(loadInfo.fraction * 100)}%` }}
               />
             </div>
-            <p className="hint small">قد يأخذ التنزيل الأول بعض الوقت حسب سرعة الاتصال.</p>
           </div>
         )}
 

@@ -208,18 +208,22 @@ export default function MushafPage({
     <article
       className={`page-card mushaf-frame page-enter${compact ? ' compact-page' : ''}${bare ? ' bare-page' : ''}`}
     >
-      <CornerFiligree className="corner-orn tl" />
-      <CornerFiligree className="corner-orn tr" />
-      <CornerFiligree className="corner-orn bl" />
-      <CornerFiligree className="corner-orn br" />
+      {!bare && (
+        <>
+          <CornerFiligree className="corner-orn tl" />
+          <CornerFiligree className="corner-orn tr" />
+          <CornerFiligree className="corner-orn bl" />
+          <CornerFiligree className="corner-orn br" />
+        </>
+      )}
 
-      <div className="page-head">
+      {!bare && <div className="page-head">
         <span className="page-meta-pill">
           {pageSurahNames.length > 0 ? `سورة ${pageSurahNames.join(' • ')}` : `صفحة ${toArabicDigits(page)}`}
         </span>
         <span className="page-meta-center">صفحة {toArabicDigits(page)}</span>
         <span className="page-meta-pill">الجزء {toArabicDigits(juz.juz)}</span>
-      </div>
+      </div>}
 
       {tajweedMode && (
         <div className="tajweed-legend">
@@ -326,9 +330,11 @@ export default function MushafPage({
         })}
       </div>
 
-      <div className="page-foot">
-        <span className="page-foot-num">{toArabicDigits(page)}</span>
-      </div>
+      {!bare && (
+        <div className="page-foot">
+          <span className="page-foot-num">{toArabicDigits(page)}</span>
+        </div>
+      )}
 
       {/* القائمة العائمة / الشريحة السفلية لإجراءات الآية (صفحة مصحف صافية بلا زحام) */}
       {activePopover && (

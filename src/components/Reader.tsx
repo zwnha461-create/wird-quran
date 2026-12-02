@@ -136,6 +136,10 @@ export default function Reader({
     const pxPerTick = autoScrollSpeed === 1 ? 0.6 : autoScrollSpeed === 2 ? 1.2 : 2.1;
     let raf = 0;
     const tick = () => {
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+        setAutoScrollSpeed(0);
+        return;
+      }
       window.scrollBy(0, pxPerTick);
       raf = window.requestAnimationFrame(tick);
     };
