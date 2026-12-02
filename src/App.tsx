@@ -1,15 +1,28 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BRAND } from './config/brand';
 import ProgressRing from './components/ProgressRing';
-import Reader from './components/Reader';
 import CalendarView from './components/CalendarView';
-import FavoritesView from './components/FavoritesView';
-import SettingsView from './components/SettingsView';
-import QiyamView from './components/QiyamView';
 import JuzMap from './components/JuzMap';
-import HistoryView from './components/HistoryView';
-import TasmeeView from './components/TasmeeView';
-import AyahCardModal, { type ShareableAyah } from './components/AyahCardModal';
+import type { ShareableAyah } from './components/AyahCardModal';
+
+const Reader = lazy(() => import('./components/Reader'));
+const FavoritesView = lazy(() => import('./components/FavoritesView'));
+const SettingsView = lazy(() => import('./components/SettingsView'));
+const QiyamView = lazy(() => import('./components/QiyamView'));
+const HistoryView = lazy(() => import('./components/HistoryView'));
+const TasmeeView = lazy(() => import('./components/TasmeeView'));
+const AyahCardModal = lazy(() => import('./components/AyahCardModal'));
+
+const TabFallback = (
+  <div className="card page-status">
+    <div className="shimmer-lines">
+      <span />
+      <span />
+      <span />
+    </div>
+    <p className="hint small">جارٍ التحميل…</p>
+  </div>
+);
 import {
   BrandEmblem,
   IconAward,
@@ -368,6 +381,7 @@ export default function App() {
   if (reading) {
     return (
       <div className="app reader-shell">
+        <Suspense fallback={TabFallback}>
         <Reader
           wird={reading.wird}
           reviewMode={reading.review}
@@ -401,6 +415,7 @@ export default function App() {
           onTrackMinute={trackMinute}
           onNotify={notify}
         />
+        </Suspense>
         {toast && <div className="copy-toast">{toast}</div>}
       </div>
     );
@@ -568,7 +583,7 @@ export default function App() {
                   <span className="stat-icon gold">
                     <IconSparkles size={17} />
                   </span>
-                  <strong>{formatCompactAr(hasanat)}</strong>
+                  <strong>{toArabicDigits(hasanat)}</strong>
                   <span>حسنات تقديرية</span>
                 </div>
                 <div className="stat-box">
@@ -682,6 +697,7 @@ export default function App() {
 
         {tab === 'qiyam' && (
           <main className="content">
+            <Suspense fallback={TabFallback}>
             <QiyamView
               readingMode={readingMode}
               tajweed={state.settings.tajweed}
@@ -701,11 +717,13 @@ export default function App() {
               onTrackMinute={trackMinute}
               onNotify={notify}
             />
+            </Suspense>
           </main>
         )}
 
         {tab === 'tasmee' && (
           <main className="content">
+            <Suspense fallback={TabFallback}>
             <TasmeeView
               reciterId={state.settings.reciterId}
               sessions={state.tasmeeSessions}
@@ -713,22 +731,26 @@ export default function App() {
                 setState((st) => ({ ...st, tasmeeSessions: [record, ...st.tasmeeSessions].slice(0, 30) }))
               }
             />
+            </Suspense>
           </main>
         )}
 
         {tab === 'history' && (
           <main className="content">
+            <Suspense fallback={TabFallback}>
             <HistoryView
               state={state}
               streak={streak}
               onOpenWird={(w, review) => setReading({ wird: w, review })}
               onDeleteWird={deleteWird}
             />
+            </Suspense>
           </main>
         )}
 
         {tab === 'favorites' && (
           <main className="content">
+            <Suspense fallback={TabFallback}>
             <FavoritesView
               favorites={state.favorites}
               bookmarks={state.bookmarks}
@@ -746,19 +768,22 @@ export default function App() {
               onOpenPage={(page, vk) => openInQiyam(page, vk ?? null)}
               onNotify={notify}
             />
+            </Suspense>
           </main>
         )}
 
         {tab === 'settings' && (
           <main className="content">
             {!confirmReset ? (
-              <SettingsView
+              <Suspense fallback={TabFallback}>
+            <SettingsView
                 state={state}
                 onChange={updateSettings}
                 onImport={handleImport}
                 onResetAll={() => setConfirmReset(true)}
                 onNotify={notify}
               />
+              </Suspense>
             ) : (
               <div className="card">
                 <h3>تصفير كل البيانات؟</h3>
@@ -806,7 +831,9 @@ export default function App() {
       </nav>
 
       {shareDaily && (
-        <AyahCardModal ayah={shareDaily} onClose={() => setShareDaily(null)} onNotify={notify} />
+        <Suspense fallback={null}>
+          <AyahCardModal ayah={shareDaily} onClose={() => setShareDaily(null)} onNotify={notify} />
+        </Suspense>
       )}
 
       {toast && <div className="copy-toast">{toast}</div>}
