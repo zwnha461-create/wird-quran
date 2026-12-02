@@ -87,10 +87,10 @@ export default function App() {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       const colors: Record<ThemeName, string> = {
-        light: '#0f5132',
-        sepia: '#8c6919',
-        dark: '#121715',
-        oled: '#060807',
+        light: '#16365c',
+        sepia: '#8a611c',
+        dark: '#0c131f',
+        oled: '#05070b',
       };
       metaTheme.setAttribute('content', colors[state.settings.theme]);
     }
@@ -706,7 +706,13 @@ export default function App() {
 
         {tab === 'tasmee' && (
           <main className="content">
-            <TasmeeView />
+            <TasmeeView
+              reciterId={state.settings.reciterId}
+              sessions={state.tasmeeSessions}
+              onSaveSession={(record) =>
+                setState((st) => ({ ...st, tasmeeSessions: [record, ...st.tasmeeSessions].slice(0, 30) }))
+              }
+            />
           </main>
         )}
 
