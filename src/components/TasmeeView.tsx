@@ -86,9 +86,20 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
   const unsubRef = useRef<(() => void) | null>(null);
   const textRef = useRef<HTMLDivElement | null>(null);
   const aliveRef = useRef(true);
+  const stageWrapRef = useRef<HTMLDivElement | null>(null);
 
   const chapter = chapters.find((c) => c.id === surah);
   const maxAyah = chapter?.verses_count ?? 286;
+
+  // عند بدء التلاوة الحرة: مرّر إلى المصحف المكبّر ليملأ الشاشة تقريبًا
+  useEffect(() => {
+    if (!freeActive) return;
+    const t = window.setTimeout(
+      () => stageWrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      80
+    );
+    return () => window.clearTimeout(t);
+  }, [freeActive]);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -333,7 +344,9 @@ export default function TasmeeView({ reciterId, sessions, onSaveSession }: Props
 
       {mode === 'free' ? (
         <section className="card tasmee-hero">
-          <TilawaStage ref={stageRef} exampleActive={!freeActive} />
+          <div ref={stageWrapRef}>
+            <TilawaStage ref={stageRef} exampleActive={!freeActive} takeActive={freeActive} />
+          </div>
           <FreeRecitation stageRef={stageRef} onActiveChange={setFreeActive} />
         </section>
       ) : (
