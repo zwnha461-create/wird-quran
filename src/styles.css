@@ -1547,6 +1547,13 @@ button {
 .tilawa-stage-mount {
   position: relative;
   height: 280px;
+   transition: height 0.35s ease;
+}
+
+/* أثناء التلاوة الحرة يكبر المصحف ليملأ الشاشة تقريبًا، فيُقرأ الكلام بوضوح وهو يتابعك */
+.tilawa-stage.take-active .tilawa-stage-mount {
+   height: calc(100dvh - 215px);
+   min-height: 470px;
 }
 
 .free-rec {
