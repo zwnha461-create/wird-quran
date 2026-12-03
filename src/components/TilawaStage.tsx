@@ -23,9 +23,10 @@ export interface TilawaStageHandle {
 
 interface Props {
   exampleActive: boolean;
+  takeActive?: boolean;
 }
 
-const TilawaStage = forwardRef<TilawaStageHandle, Props>(({ exampleActive }, ref) => {
+const TilawaStage = forwardRef<TilawaStageHandle, Props>(({ exampleActive, takeActive }, ref) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const statusRef = useRef<HTMLSpanElement | null>(null);
   const noteRef = useRef<HTMLSpanElement | null>(null);
@@ -119,7 +120,7 @@ const TilawaStage = forwardRef<TilawaStageHandle, Props>(({ exampleActive }, ref
   if (failed) return null;
 
   return (
-    <div className="tilawa-stage" aria-hidden={false}>
+    <div className={takeActive ? 'tilawa-stage take-active' : 'tilawa-stage'} aria-hidden={false}>
       <div className="tilawa-stage-top">
         <span className="tilawa-stage-status" ref={statusRef} role="status" />
         <span className="tilawa-stage-note" ref={noteRef} hidden />
