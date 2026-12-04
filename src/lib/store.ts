@@ -51,6 +51,22 @@ export interface TasmeeSessionRecord {
   createdAt: string;
 }
 
+export interface TajweedCourseProgress {
+  completedLessons: string[];
+  quizScores: Record<string, number>;
+  lastLessonId: string | null;
+  learnerName: string;
+}
+
+export function defaultTajweedCourse(): TajweedCourseProgress {
+  return {
+    completedLessons: [],
+    quizScores: {},
+    lastLessonId: null,
+    learnerName: '',
+  };
+}
+
 export interface Settings {
   pagesPerWird: number;
   wirdMode: WirdMode;
@@ -73,6 +89,7 @@ export interface AppState {
   highlights: Record<string, HighlightColor>;
   recentPages: number[];
   tasmeeSessions: TasmeeSessionRecord[];
+  tajweedCourse: TajweedCourseProgress;
   khatmaCount: number;
   bestStreak: number;
   dailyMinutes: Record<string, number>;
@@ -108,6 +125,7 @@ export function defaultState(): AppState {
     highlights: {},
     recentPages: [],
     tasmeeSessions: [],
+    tajweedCourse: defaultTajweedCourse(),
     khatmaCount: 0,
     bestStreak: 0,
     dailyMinutes: {},
@@ -178,6 +196,22 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
       ? parsed.recentPages.filter((n) => typeof n === 'number' && n >= 1 && n <= TOTAL_PAGES).slice(0, 10)
       : [],
     tasmeeSessions: Array.isArray(parsed.tasmeeSessions) ? parsed.tasmeeSessions.slice(0, 30) : [],
+    tajweedCourse:
+      parsed.tajweedCourse && typeof parsed.tajweedCourse === 'object'
+        ? {
+            completedLessons: Array.isArray(parsed.tajweedCourse.completedLessons)
+              ? [...new Set(parsed.tajweedCourse.completedLessons.filter((x): x is string => typeof x === 'string'))]
+              : [],
+            quizScores:
+              parsed.tajweedCourse.quizScores && typeof parsed.tajweedCourse.quizScores === 'object'
+                ? { ...parsed.tajweedCourse.quizScores }
+                : {},
+            lastLessonId:
+              typeof parsed.tajweedCourse.lastLessonId === 'string' ? parsed.tajweedCourse.lastLessonId : null,
+            learnerName:
+              typeof parsed.tajweedCourse.learnerName === 'string' ? parsed.tajweedCourse.learnerName.slice(0, 60) : '',
+          }
+        : defaultTajweedCourse(),
     khatmaCount: typeof parsed.khatmaCount === 'number' && parsed.khatmaCount >= 0 ? parsed.khatmaCount : 0,
     bestStreak: typeof parsed.bestStreak === 'number' && parsed.bestStreak >= 0 ? parsed.bestStreak : 0,
     dailyMinutes:
