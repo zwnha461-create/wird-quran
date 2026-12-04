@@ -11,6 +11,7 @@ const SettingsView = lazy(() => import('./components/SettingsView'));
 const QiyamView = lazy(() => import('./components/QiyamView'));
 const HistoryView = lazy(() => import('./components/HistoryView'));
 const TasmeeView = lazy(() => import('./components/TasmeeView'));
+const TajweedCourseView = lazy(() => import('./components/TajweedCourseView'));
 const AyahCardModal = lazy(() => import('./components/AyahCardModal'));
 
 const TabFallback = (
@@ -31,6 +32,7 @@ import {
   IconCheck,
   IconChevronRight,
   IconFlame,
+  IconGraduation,
   IconHome,
   IconMic,
   IconMoon,
@@ -70,7 +72,7 @@ import { fetchChapters, chapterName, type ApiVerse } from './lib/api';
 import { ayahAudioUrl, player } from './lib/audio';
 import { QUICK_SURAHS, getVerseOfTheDay, type HighlightColor } from './lib/quranMeta';
 
-type Tab = 'home' | 'qiyam' | 'tasmee' | 'journey' | 'settings';
+type Tab = 'home' | 'qiyam' | 'tasmee' | 'tajweed' | 'journey' | 'settings';
 type JourneySub = 'progress' | 'juz' | 'tadabbur' | 'history';
 
 export default function App() {
@@ -412,11 +414,12 @@ export default function App() {
     );
   }
 
-  // ٤ تبويبات رئيسية فقط — واضحة ومريحة وبلا ازدحام
+  // ٥ تبويبات رئيسية متوازنة — واضحة ومريحة وبلا ازدحام
   const navItems: { id: Exclude<Tab, 'settings'>; label: string; icon: ReactNode }[] = [
     { id: 'home', label: 'اليوم', icon: <IconHome size={19} /> },
     { id: 'qiyam', label: 'المصحف', icon: <IconBookOpen size={19} /> },
     { id: 'tasmee', label: 'التسميع', icon: <IconMic size={19} /> },
+    { id: 'tajweed', label: 'التجويد', icon: <IconGraduation size={19} /> },
     { id: 'journey', label: 'رحلتي', icon: <IconAward size={19} /> },
   ];
 
@@ -679,6 +682,63 @@ export default function App() {
           </main>
         )}
 
+
+        {/* ─── تبويب التجويد: أكاديمية التجويد الشاملة من الصفر إلى الإتقان ─── */}
+        {tab === 'tajweed' && (
+          <main className="content">
+            <Suspense fallback={TabFallback}>
+              <TajweedCourseView
+                progress={state.tajweedCourse}
+                reciterId={state.settings.reciterId}
+                onToggleLesson={(lessonId, forceComplete) => {
+                  setState((st) => {
+                    const exists = st.tajweedCourse.completedLessons.includes(lessonId);
+                    const shouldBeDone = forceComplete !== undefined ? forceComplete : !exists;
+                    const nextList = shouldBeDone
+                      ? exists
+                        ? st.tajweedCourse.completedLessons
+                        : [...st.tajweedCourse.completedLessons, lessonId]
+                      : st.tajweedCourse.completedLessons.filter((x) => x !== lessonId);
+                    return {
+                      ...st,
+                      tajweedCourse: { ...st.tajweedCourse, completedLessons: nextList },
+                    };
+                  });
+                }}
+                onSaveQuizScore={(lessonId, scorePct) => {
+                  setState((st) => {
+                    const prevBest = st.tajweedCourse.quizScores[lessonId] ?? 0;
+                    return {
+                      ...st,
+                      tajweedCourse: {
+                        ...st.tajweedCourse,
+                        quizScores: {
+                          ...st.tajweedCourse.quizScores,
+                          [lessonId]: Math.max(prevBest, scorePct),
+                        },
+                      },
+                    };
+                  });
+                }}
+                onSelectLastLesson={(lessonId) => {
+                  setState((st) => ({
+                    ...st,
+                    tajweedCourse: { ...st.tajweedCourse, lastLessonId: lessonId },
+                  }));
+                }}
+                onSaveLearnerName={(learnerName) => {
+                  setState((st) => ({
+                    ...st,
+                    tajweedCourse: { ...st.tajweedCourse, learnerName },
+                  }));
+                }}
+                onOpenMushaf={(page, vk) => openInQiyam(page, vk ?? null)}
+                onNotify={notify}
+              />
+            </Suspense>
+          </main>
+        )}
+
         {/* ─── تبويب رحلتي: يجمع التقويم والأجزاء والتدبّر والسجل بنظام مرتّب ─── */}
         {tab === 'journey' && (
           <main className="content">
@@ -820,7 +880,7 @@ export default function App() {
         )}
       </div>
 
-      {/* شريط سفلي هادئ من ٤ تبويبات فقط */}
+      {/* شريط سفلي هادئ من ٥ تبويبات متوازنة */}
       <nav className="mobile-dock glass" aria-label="التنقل السريع">
         {navItems.map((item) => (
           <button

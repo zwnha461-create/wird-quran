@@ -1547,13 +1547,13 @@ button {
 .tilawa-stage-mount {
   position: relative;
   height: 280px;
-   transition: height 0.35s ease;
+  transition: height 0.35s ease;
 }
 
 /* أثناء التلاوة الحرة يكبر المصحف ليملأ الشاشة تقريبًا، فيُقرأ الكلام بوضوح وهو يتابعك */
 .tilawa-stage.take-active .tilawa-stage-mount {
-   height: calc(100dvh - 215px);
-   min-height: 470px;
+  height: calc(100dvh - 215px);
+  min-height: 470px;
 }
 
 .free-rec {
@@ -2842,4 +2842,654 @@ button {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   أكاديمية التجويد الشاملة (الإصدار ٦.٠) — تصميم هادئ ومنظّم
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.tj-academy,
+.tj-lesson-view,
+.tj-stack,
+.tj-levels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tj-hero-card {
+  padding: 22px;
+}
+
+.tj-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tj-hero-title {
+  margin: 6px 0 4px;
+  font-size: 1.38rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.tj-hero-pct {
+  flex-shrink: 0;
+  min-width: 72px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  text-align: center;
+}
+
+.tj-hero-pct strong {
+  display: block;
+  font-size: 1.35rem;
+  color: var(--accent);
+  line-height: 1.2;
+}
+
+.tj-hero-pct span {
+  font-size: 0.74rem;
+  color: var(--text-2);
+}
+
+.tj-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin-top: 14px;
+}
+
+.tj-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.35s ease;
+}
+
+.tj-level-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.tj-level-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 20px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+
+.tj-level-head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.tj-level-head-main h3 {
+  margin: 6px 0 3px;
+  font-size: 1.06rem;
+  color: var(--text);
+}
+
+.tj-level-badge,
+.tj-pill-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.tj-level-right {
+  flex-shrink: 0;
+  text-align: left;
+  min-width: 68px;
+}
+
+.tj-level-count {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.tj-mini-bar {
+  width: 68px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.tj-mini-bar > div {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.tj-lessons-list {
+  border-top: 1px solid var(--border);
+  padding: 8px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface-2);
+}
+
+.tj-lesson-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-align: right;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.15s ease;
+}
+
+.tj-lesson-row:hover {
+  border-color: var(--accent);
+}
+
+.tj-lesson-num {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.tj-lesson-num.done {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.tj-lesson-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.tj-lesson-info strong {
+  display: block;
+  font-size: 0.94rem;
+  color: var(--text);
+}
+
+.tj-lesson-info span {
+  display: block;
+  font-size: 0.79rem;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+
+.tj-lesson-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.tj-score-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+/* شاشة الدرس */
+.tj-lesson-header h2 {
+  margin: 10px 0 4px;
+  font-size: 1.28rem;
+}
+
+.tj-lesson-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tj-lesson-tabs {
+  margin-top: 2px;
+}
+
+.tj-sec-title {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.tj-body-text {
+  margin: 0;
+  line-height: 1.85;
+  color: var(--text);
+  font-size: 0.96rem;
+}
+
+.tj-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.tj-rule-item {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.tj-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.tj-rule-item p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.75;
+  color: var(--text-2);
+}
+
+.tj-harakat-badge {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.letter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.letter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-family: var(--mushaf-font);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.letter-chip.small {
+  min-width: 28px;
+  padding: 2px 8px;
+  font-size: 0.94rem;
+}
+
+.tj-tip-card {
+  border-right: 3px solid var(--accent);
+}
+
+.tj-warn-card {
+  border-right: 3px solid var(--gold);
+}
+
+.tj-mistakes-list {
+  margin: 0;
+  padding-right: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text);
+  line-height: 1.7;
+  font-size: 0.92rem;
+}
+
+.tj-poem-card {
+  text-align: center;
+  background: var(--surface-2);
+}
+
+.tj-poem-line {
+  margin: 8px 0 0;
+  font-family: var(--mushaf-font);
+  font-size: 1.18rem;
+  line-height: 2;
+  color: var(--text);
+}
+
+/* الأمثلة الصوتية */
+.tj-speed-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.tj-example-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.tj-ayah-text {
+  margin: 6px 0 10px;
+  font-family: var(--mushaf-font);
+  font-size: 1.65rem;
+  line-height: 2.15;
+  color: var(--text);
+}
+
+.tj-mark {
+  padding: 1px 6px;
+  border-radius: 8px;
+  border-bottom: 2px solid currentColor;
+  font-weight: 700;
+}
+
+.tj-example-note {
+  margin: 0 0 10px;
+  line-height: 1.7;
+}
+
+/* اختبار الإتقان */
+.tj-quiz-q {
+  margin: 0 0 12px;
+  font-weight: 600;
+  font-size: 0.98rem;
+  line-height: 1.65;
+}
+
+.tj-q-num {
+  color: var(--accent);
+  margin-left: 4px;
+}
+
+.tj-quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tj-opt {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: right;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.tj-opt.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.tj-opt.correct {
+  border-color: #15803d;
+  background: rgba(21, 128, 61, 0.14);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tj-opt.wrong {
+  border-color: var(--danger);
+  background: rgba(185, 56, 48, 0.12);
+  color: var(--text);
+}
+
+.tj-quiz-explain {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 0.85rem;
+  color: var(--text-2);
+  line-height: 1.65;
+}
+
+.tj-quiz-result {
+  text-align: center;
+}
+
+.tj-result-score strong {
+  display: block;
+  font-size: 2rem;
+  color: var(--accent);
+}
+
+.tj-result-score span {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 0.92rem;
+}
+
+.tj-lesson-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+}
+
+/* مختبر مخارج الحروف التفاعلي */
+.makharij-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.makhraj-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-left: 6px;
+}
+
+.makharij-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 760px) {
+  .makharij-grid {
+    grid-template-columns: 310px 1fr;
+    align-items: start;
+  }
+}
+
+.makharij-diagram-card {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.makharij-svg {
+  width: 100%;
+  max-width: 300px;
+  display: block;
+  margin: 0 auto;
+}
+
+.makhraj-hit {
+  cursor: pointer;
+  transition: fill-opacity 0.2s ease, stroke-width 0.2s ease;
+}
+
+.makhraj-hit:hover {
+  fill-opacity: 0.95;
+}
+
+.makhraj-svg-label {
+  font-size: 12px;
+  font-weight: 700;
+  fill: var(--text);
+  pointer-events: none;
+}
+
+.makhraj-svg-label.on-fill {
+  fill: #ffffff;
+}
+
+.makharij-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.makhraj-badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.makharij-summary {
+  margin: 0 0 12px;
+  line-height: 1.75;
+  font-size: 0.92rem;
+}
+
+.makharij-sub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.makharij-sub-item {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.makharij-sub-item strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.9rem;
+}
+
+.makharij-sub-item p {
+  margin: 8px 0 0;
+  line-height: 1.65;
+}
+
+/* دليل ألوان التجويد */
+.tj-colors-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 680px) {
+  .tj-colors-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.tj-color-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.tj-color-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tj-color-sample {
+  font-family: var(--mushaf-font);
+  font-size: 1.38rem;
+  line-height: 2;
+  margin: 10px 0;
+}
+
+.tj-color-note {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+/* نافذة الشهادة */
+.cert-modal {
+  max-width: 640px;
+  width: min(94vw, 640px);
+}
+
+.cert-preview-wrap {
+  margin: 14px 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.cert-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 0.86rem;
+  color: var(--text-2);
 }
