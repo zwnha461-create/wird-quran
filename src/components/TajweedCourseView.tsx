@@ -9,6 +9,7 @@ import {
   getNextLesson,
   type TajweedLesson,
 } from '../data/tajweedCurriculum';
+import { LESSON_VIDEOS, TAJWEED_VIDEO_COURSE } from '../data/tajweedVideos';
 import { ayahAudioUrl, player, type AudioSnapshot } from '../lib/audio';
 import { toArabicDigits, type TajweedCourseProgress } from '../lib/store';
 import MakharijLab from './MakharijLab';
@@ -39,7 +40,7 @@ interface Props {
 }
 
 type AcademySubTab = 'curriculum' | 'makharij' | 'colors';
-type LessonTab = 'explain' | 'examples' | 'quiz';
+type LessonTab = 'explain' | 'examples' | 'watch' | 'quiz';
 
 /** إبراز موضع الحكم التجويدي داخل الآية القرآنية */
 function HighlightedAyah({ text, highlight, color }: { text: string; highlight: string; color: string }) {
@@ -118,6 +119,7 @@ export default function TajweedCourseView({
 
   // ─── شاشة الدرس التفاعلي المركّزة ───────────────────────────────────────────
   if (activeLesson) {
+    const lessonVideos = LESSON_VIDEOS[activeLesson.id] ?? [];
     const isDone = completedSet.has(activeLesson.id);
     const { prev, next } = getAdjacentLessons(activeLesson.id);
     const totalQ = activeLesson.quiz.length;
@@ -221,6 +223,17 @@ export default function TajweedCourseView({
           >
             الأمثلة الصوتية ({toArabicDigits(activeLesson.examples.length)})
           </button>
+          {lessonVideos.length > 0 && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={lessonTab === 'watch'}
+              className={lessonTab === 'watch' ? 'pill active' : 'pill'}
+              onClick={() => setLessonTab('watch')}
+            >
+              شاهد وطبّق ({toArabicDigits(lessonVideos.length)})
+            </button>
+          )}
           <button
             type="button"
             role="tab"
@@ -377,7 +390,46 @@ export default function TajweedCourseView({
           </div>
         )}
 
-        {/* التبويب ٣: اختبار الإتقان التفاعلي */}
+        {/* التبويب ٣: مقاطع مرئية من كورس التجويد المصوَّر */}
+        {lessonTab === 'watch' && lessonVideos.length > 0 && (
+          <div className="tj-stack">
+            <section className="card tj-video-intro">
+              <h3 className="tj-sec-title">شاهد وطبّق — {TAJWEED_VIDEO_COURSE.name}</h3>
+              <p className="tj-body-text">
+                مقاطع من كورس «{TAJWEED_VIDEO_COURSE.name}» لـ{TAJWEED_VIDEO_COURSE.teacher}،
+                مختارة لموضوع هذا الدرس: شاهد الشرح باللوحات التعليمية، ثم عُد للأمثلة الصوتية
+                والاختبار.{' '}
+                <a href={TAJWEED_VIDEO_COURSE.playlistUrl} target="_blank" rel="noreferrer">
+                  قائمة الحلقات كاملة على يوتيوب
+                </a>
+              </p>
+            </section>
+
+            {lessonVideos.map((v) => (
+              <section key={v.youtubeId + v.title} className="card tj-video-card">
+                <h4 className="tj-video-title">{v.title}</h4>
+                {v.note && <p className="hint small">{v.note}</p>}
+                <div className="tj-video-frame">
+                  <iframe
+                    src={`https://www.youtube-nocookie.com/embed/${v.youtubeId}`}
+                    title={v.title}
+                    loading="lazy"
+                    allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
+                    allowFullScreen
+                  />
+                </div>
+              </section>
+            ))}
+
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-primary" onClick={() => setLessonTab('quiz')}>
+                اختبر إتقانك للدرس <IconChevronLeft size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* التبويب ٤: اختبار الإتقان التفاعلي */}
         {lessonTab === 'quiz' && (
           <div className="tj-stack">
             {activeLesson.quiz.map((q, qi) => {
