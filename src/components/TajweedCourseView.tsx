@@ -9,7 +9,7 @@ import {
   getNextLesson,
   type TajweedLesson,
 } from '../data/tajweedCurriculum';
-import { LESSON_VIDEOS, TAJWEED_VIDEO_COURSE } from '../data/tajweedVideos';
+import { LESSON_VIDEOS, LOCAL_VIDEOS, TAJWEED_VIDEO_COURSE } from '../data/tajweedVideos';
 import { ayahAudioUrl, player, type AudioSnapshot } from '../lib/audio';
 import { toArabicDigits, type TajweedCourseProgress } from '../lib/store';
 import MakharijLab from './MakharijLab';
@@ -120,6 +120,7 @@ export default function TajweedCourseView({
   // ─── شاشة الدرس التفاعلي المركّزة ───────────────────────────────────────────
   if (activeLesson) {
     const lessonVideos = LESSON_VIDEOS[activeLesson.id] ?? [];
+    const localVideo = LOCAL_VIDEOS[activeLesson.id];
     const isDone = completedSet.has(activeLesson.id);
     const { prev, next } = getAdjacentLessons(activeLesson.id);
     const totalQ = activeLesson.quiz.length;
@@ -223,7 +224,7 @@ export default function TajweedCourseView({
           >
             الأمثلة الصوتية ({toArabicDigits(activeLesson.examples.length)})
           </button>
-          {lessonVideos.length > 0 && (
+          {(lessonVideos.length > 0 || localVideo) && (
             <button
               type="button"
               role="tab"
@@ -231,7 +232,7 @@ export default function TajweedCourseView({
               className={lessonTab === 'watch' ? 'pill active' : 'pill'}
               onClick={() => setLessonTab('watch')}
             >
-              شاهد وطبّق ({toArabicDigits(lessonVideos.length)})
+              شاهد وطبّق ({toArabicDigits(lessonVideos.length + (localVideo ? 1 : 0))})
             </button>
           )}
           <button
@@ -391,7 +392,7 @@ export default function TajweedCourseView({
         )}
 
         {/* التبويب ٣: مقاطع مرئية من كورس التجويد المصوَّر */}
-        {lessonTab === 'watch' && lessonVideos.length > 0 && (
+        {lessonTab === 'watch' && (lessonVideos.length > 0 || localVideo) && (
           <div className="tj-stack">
             <section className="card tj-video-intro">
               <h3 className="tj-sec-title">شاهد وطبّق — {TAJWEED_VIDEO_COURSE.name}</h3>
@@ -404,6 +405,35 @@ export default function TajweedCourseView({
                 </a>
               </p>
             </section>
+
+            {localVideo && (
+              <section className="card tj-video-card">
+                <h4 className="tj-video-title">{localVideo.title}</h4>
+                <p className="hint small">
+                  {localVideo.note} — نسخة محفوظة داخل الموقع نفسه: شغّلها مرة واحدة وأنت متصل
+                  بالإنترنت، وبعدها تتوفر لك بدون نت (الحجم ~{toArabicDigits(localVideo.sizeMb)} ميجا).
+                </p>
+                <div className="tj-video-frame">
+                  <video
+                    controls
+                    playsInline
+                    preload="metadata"
+                    src={`${import.meta.env.BASE_URL}videos/${localVideo.file}`}
+                    onPlay={(e) => {
+                      const url = e.currentTarget.currentSrc;
+                      if ('caches' in window) {
+                        caches
+                          .open('wird-videos-v1')
+                          .then(async (c) => {
+                            if (!(await c.match(url))) await c.add(url);
+                          })
+                          .catch(() => undefined);
+                      }
+                    }}
+                  />
+                </div>
+              </section>
+            )}
 
             {lessonVideos.map((v) => (
               <section key={v.youtubeId + v.title} className="card tj-video-card">
