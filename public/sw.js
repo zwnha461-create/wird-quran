@@ -3,8 +3,9 @@
 const VERSION = 'v5';
 const SHELL_CACHE = `wird-quran-${VERSION}`;
 const RUNTIME_CACHE = `wird-quran-runtime-${VERSION}`;
+const VIDEO_CACHE = 'wird-videos-v1';
 const MAX_RUNTIME_ENTRIES = 80;
-const KEEP = [SHELL_CACHE, RUNTIME_CACHE];
+const KEEP = [SHELL_CACHE, RUNTIME_CACHE, VIDEO_CACHE];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -42,6 +43,24 @@ self.addEventListener('fetch', (event) => {
   if (url.hostname.includes('tilawa.dev') || url.hostname.includes('everyayah.com')) return;
 
   const sameOrigin = url.origin === self.location.origin;
+
+  // مقاطع التجويد المحفوظة داخل الموقع: الكاش أولًا لتعمل بدون نت بعد أول تشغيل
+  if (sameOrigin && url.pathname.includes('/videos/') && url.pathname.endsWith('.mp4')) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(VIDEO_CACHE);
+        const hit = await cache.match(req, { ignoreSearch: true });
+        if (hit) return hit;
+        try {
+          return await fetch(req);
+        } catch {
+          return Response.error();
+        }
+      })()
+    );
+    return;
+  }
+
   event.respondWith(
     fetch(req)
       .then((res) => {
