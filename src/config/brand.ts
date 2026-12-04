@@ -15,5 +15,5 @@ export const BRAND = {
   /** لون الهوية الافتراضي: cedar | sapphire | amber | plum */
   defaultAccent: 'cedar' as AccentName,
   /** رقم الإصدار الظاهر في الإعدادات */
-  version: '5.0',
+  version: '6.0',
 } as const;
