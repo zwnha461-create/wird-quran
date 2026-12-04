@@ -17,6 +17,60 @@ export const TAJWEED_VIDEO_COURSE = {
   playlistUrl: 'https://www.youtube.com/playlist?list=PLCTifDArWwqJud0hfGmqG7OaPPwljvnCF',
 } as const;
 
+// ─── نسخ محفوظة داخل الموقع نفسه (ملفات MP4 في public/videos) ───
+// أهم حلقة من كل مستوى، مضغوطة ومستضافة داخل الموقع: تُشغَّل من نفس النطاق،
+// وتُخزَّن في كاش «wird-videos-v1» بعد أول تشغيل لتعمل لاحقًا بدون إنترنت.
+
+export interface LocalTajweedVideo {
+  /** عنوان الحلقة كما سيظهر للطالب */
+  title: string;
+  /** اسم الملف داخل public/videos */
+  file: string;
+  /** الحجم التقريبي بالميجابايت */
+  sizeMb: number;
+  /** ملاحظة توجيهية قصيرة */
+  note?: string;
+}
+
+export const LOCAL_VIDEOS: Record<string, LocalTajweedVideo> = {
+  'l1-intro': {
+    title: 'الحلقة ١ — مقدمة في علم التجويد',
+    file: 'l1-intro.mp4',
+    sizeMb: 25,
+    note: 'أهم حلقة في المستوى الأول (التأسيس)',
+  },
+  'l2-izhar': {
+    title: 'الحلقة ٢٥ — أحكام النون الساكنة والتنوين',
+    file: 'l2-izhar.mp4',
+    sizeMb: 25,
+    note: 'أهم حلقة في المستوى الثاني — تجمع الإظهار والإدغام والقلب',
+  },
+  'l3-tabii': {
+    title: 'الحلقة ٢٧ — المدود: تعريف المد وأنواعه',
+    file: 'l3-tabii.mp4',
+    sizeMb: 25,
+    note: 'أهم حلقة في المستوى الثالث — بوابة المدود كلها',
+  },
+  'l4-jawf-halq': {
+    title: 'المخارج الرئيسة للحروف العربية',
+    file: 'l4-jawf-halq.mp4',
+    sizeMb: 24,
+    note: 'أهم حلقة في المستوى الرابع — المخارج الخمسة كاملة',
+  },
+  'l5-tafkheem': {
+    title: 'الحلقة ١١ — حكم الألف واللام والراء',
+    file: 'l5-tafkheem.mp4',
+    sizeMb: 24,
+    note: 'أهم حلقة في المستوى الخامس — الألف ولام الجلالة والراء',
+  },
+  'l6-waqf': {
+    title: 'الحلقة ١٩ — الوقف والابتداء',
+    file: 'l6-waqf.mp4',
+    sizeMb: 25,
+    note: 'أهم حلقة في المستوى السادس — أساس الوقف والابتداء',
+  },
+};
+
 export const LESSON_VIDEOS: Record<string, TajweedVideo[]> = {
   // ─── المستوى الأول: التأسيس ───
   'l1-intro': [
