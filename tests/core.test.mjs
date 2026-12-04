@@ -79,3 +79,14 @@ test('منهج أكاديمية التجويد مكتمل (٦ مستويات و�
   assert.ok(quizPrompts.length >= 60, 'must have at least 60 quiz questions across the course');
   assert.ok(audioExamples.length >= 50, 'must have at least 50 Quranic audio examples');
 });
+
+test('مقاطع التجويد المحفوظة داخل الموقع موجودة وتحت حد الرفع (٢٦ ميجا)', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src/data/tajweedVideos.ts'), 'utf8');
+  const files = [...src.matchAll(/file: '([a-z0-9-]+\.mp4)'/g)].map((m) => m[1]);
+  assert.equal(files.length, 6, 'must have 6 locally hosted lesson videos');
+  for (const f of files) {
+    const p = path.join(ROOT, 'public/videos', f);
+    assert.ok(fs.existsSync(p), `missing local video ${f}`);
+    assert.ok(fs.statSync(p).size < 26 * 1024 * 1024, `local video too large ${f}`);
+  }
+});
