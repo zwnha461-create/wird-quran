@@ -3493,3 +3493,26 @@ button {
   font-size: 0.86rem;
   color: var(--text-2);
 }
+
+/* ─── مقاطع التجويد المصوَّر داخل الدروس ─── */
+.tj-video-title {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.tj-video-frame {
+  position: relative;
+  margin-top: 10px;
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+.tj-video-frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
