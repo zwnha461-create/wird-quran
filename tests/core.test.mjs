@@ -64,3 +64,18 @@ test('جميع القراء لهم مجلد EveryAyah ومعرّفات فريد�
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(folders.length, ids.length);
 });
+
+test('منهج أكاديمية التجويد مكتمل (٦ مستويات و٢٨ درسًا بأمثلة صوتية واختبارات)', () => {
+  const l13 = fs.readFileSync(path.join(ROOT, 'src/data/tajweedLevels1to3.ts'), 'utf8');
+  const l46 = fs.readFileSync(path.join(ROOT, 'src/data/tajweedLevels4to6.ts'), 'utf8');
+  const combined = l13 + '\n' + l46;
+  const levelIds = [...combined.matchAll(/id: 'level-(\d+)'/g)].map((m) => m[1]);
+  const lessonOrders = [...combined.matchAll(/order: (\d+),/g)].map((m) => Number(m[1]));
+  const quizPrompts = [...combined.matchAll(/prompt: '/g)];
+  const audioExamples = [...combined.matchAll(/surahName: '/g)];
+  assert.equal(levelIds.length, 6, 'must have 6 levels');
+  assert.equal(lessonOrders.length, 28, 'must have 28 lessons');
+  assert.equal(new Set(lessonOrders).size, 28, 'lesson orders must be unique 1..28');
+  assert.ok(quizPrompts.length >= 60, 'must have at least 60 quiz questions across the course');
+  assert.ok(audioExamples.length >= 50, 'must have at least 50 Quranic audio examples');
+});
